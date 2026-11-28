@@ -40,6 +40,8 @@ import { BASE, apiFetch } from "@/components/owner/owner-api";
 import { DashboardSubscription, OwnerPlanLimits, SubscriptionAccountBanner, isSubscriptionExpiryWarning, subscriptionDaysRemaining } from "@/components/owner/SubscriptionAccountBanner";
 import { toArN } from "@/components/owner/owner-formatting";
 import { SectionGuideButton, SectionGuideActivityContext } from "@/components/owner/SectionGuideButton";
+import { SectionGuideToolbar, SectionGuidePlacementContext } from "@/components/owner/SectionGuideToolbar";
+import { FINANCE_TAB_GUIDE_KEYS, PROPERTY_TAB_GUIDE_KEYS, resolveGuideActivity } from "@/lib/sectionGuideCatalog";
 import { UpgradePlanDialog } from "@/components/owner/PropertyRegistrationDialogs";
 import { OwnerProfileTab } from "@/components/owner/OwnerProfileTab";
 import { SERVICE_CATEGORY_LABELS, ServiceSubmissionsTab } from "@/components/owner/ServiceSubmissionsTab";
@@ -770,6 +772,7 @@ export default function Dashboard() {
 
   return (
     <ImpersonationCtx.Provider value={{ isReadOnly, onBlockedEdit }}>
+    <SectionGuidePlacementContext.Provider value={true}>
     <AdminFinanceCtx.Provider value={{ unit: selectedFinanceUnit, selectUnit: changeDashboardActivity }}>
     <SectionGuideActivityContext.Provider value={selectedFinanceUnit.type === "service" ? "service"
       : selectedFinanceUnit.type === "chalet" ? "property" : isCrossOwner ? "both"
@@ -1096,7 +1099,10 @@ export default function Dashboard() {
               <DialogTitle>مركز الدعم والطلبات</DialogTitle>
               <DialogDescription>تواصل مع إدارة تكيّة وتابع طلباتك، مهما كانت باقتك أو حالة أنشطتك.</DialogDescription>
             </DialogHeader>
-            {supportOpen && <OwnerSupportTab />}
+            {supportOpen && <>
+              <SectionGuideToolbar sectionKey="support" />
+              <OwnerSupportTab />
+            </>}
           </DialogContent>
         </Dialog>
         <Dialog open={accountSettingsOpen} onOpenChange={open => {
@@ -1115,6 +1121,7 @@ export default function Dashboard() {
           </DialogContent>
         </Dialog>
 
+        {showOwnerEmptyState && activeDashMode !== "owner-services" && <SectionGuideToolbar sectionKey="dashboard" />}
         {showOwnerEmptyState && activeDashMode !== "owner-services" && <OwnerEmptyState
           requestsOpen={ownerView === "requests"}
           onAdd={() => {
@@ -1470,10 +1477,6 @@ export default function Dashboard() {
               )}
 
               {/* Tab content */}
-              {(["revenue", "expenses", "reports", "history"] as string[]).includes(adminFinanceTab) && <FinancialActivityMultiSelect
-                activities={financialActivities}
-                value={financeSelection}
-                onChange={setFinancialSelectionOverride} disabled={ownerChaletsLoading || providersLoading || ownerChaletsError || providersError} />}
               <AdminFinanceCtx.Provider value={{ unit: (["revenue", "expenses", "reports", "history"] as string[]).includes(adminFinanceTab)
                 ? financeUnit : selectedFinanceUnit,
                 financialSelection: financeSelection,
@@ -1482,6 +1485,18 @@ export default function Dashboard() {
                 ...ownerChalets.map((property: any): FinanceUnit => ({ type: "chalet", id: property.id, submissionId: property.submissionId, name: property.nameAr || "عقار" })),
                 ...myApprovedProviders.map((provider): FinanceUnit => ({ type: "service", id: provider.id, name: provider.businessName })),
               ] }}>
+              <SectionGuideToolbar sectionKey={FINANCE_TAB_GUIDE_KEYS[adminFinanceTab]}
+                activity={resolveGuideActivity({
+                  financeType: (["revenue", "expenses", "reports", "history"] as string[]).includes(adminFinanceTab)
+                    ? financeUnit.type : selectedFinanceUnit.type,
+                  context: isCrossOwner ? "both" : businessType === "service"
+                    || (myApprovedProviders.length > 0 && !ownerChalets.length) ? "service" : "property",
+                })}
+                overviewKey="adminFinance" overviewLabel="شرح الشؤون الإدارية والمالية" />
+              {(["revenue", "expenses", "reports", "history"] as string[]).includes(adminFinanceTab) && <FinancialActivityMultiSelect
+                activities={financialActivities}
+                value={financeSelection}
+                onChange={setFinancialSelectionOverride} disabled={ownerChaletsLoading || providersLoading || ownerChaletsError || providersError} />}
               <div className="min-h-[320px]" key={activityKey(selectedFinanceUnit)}>
                 {adminFinanceTab === "revenue"       && <RevenueTab />}
                 {adminFinanceTab === "ledger"        && <BankLedgerTab />}
@@ -1566,6 +1581,9 @@ export default function Dashboard() {
         </OwnerSubnav>}
 
         {/* Tab Content */}
+        <SectionGuideToolbar sectionKey={PROPERTY_TAB_GUIDE_KEYS[visiblePropertyTab]}
+          activity={!["offers", "chalets", "services"].includes(visiblePropertyTab) && selectedFinanceUnit.type === "all" && isCrossOwner ? "both" : "property"}
+          overviewKey={visiblePropertyTab === "chalets" ? "dashboard" : undefined} overviewLabel="شرح لوحة التحكم" />
         {visiblePropertyTab === "chalets" && (
           <h2 className="mb-4 text-xl font-bold">{propertyRequestsOpen ? "متابعة الطلبات" : "إدارة عقاراتي"}</h2>
         )}
@@ -1644,6 +1662,7 @@ export default function Dashboard() {
     </div>
     </SectionGuideActivityContext.Provider>
     </AdminFinanceCtx.Provider>
+    </SectionGuidePlacementContext.Provider>
     </ImpersonationCtx.Provider>
   );
 }

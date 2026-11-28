@@ -1,6 +1,18 @@
 export type GuideActivity = "property" | "service";
 export type GuideActivityScope = GuideActivity | "both";
 export type GuideSection = { key: string; label: string };
+
+/** Navigation IDs are not necessarily the persisted tutorial IDs. */
+export const FINANCE_TAB_GUIDE_KEYS: Record<string, string> = {
+  revenue: "revenues", ledger: "ledger", expenses: "expenses", staff: "employees",
+  notifications: "notifications", reports: "reports", support: "support", history: "transactions",
+};
+export const PROPERTY_TAB_GUIDE_KEYS: Record<string, string> = {
+  chalets: "chalets", seasons: "seasons", offers: "offers", reviews: "reviews",
+  services: "services", calendar: "calendar", insurance: "deposits", deposits: "deposits",
+  customers: "customers", messages: "messageSettings", messageSettings: "messageSettings",
+  digitalContracts: "digitalContracts",
+};
 export function resolveGuideActivity({ activity, context, providerId, financeType }: {
   activity?: GuideActivityScope; context?: GuideActivityScope | null; providerId?: number | null;
   financeType?: "service" | "chalet" | "all";

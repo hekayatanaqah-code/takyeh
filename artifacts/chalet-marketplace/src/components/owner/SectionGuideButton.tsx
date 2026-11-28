@@ -5,8 +5,11 @@ import { toAr } from "@/lib/utils";
 import { apiFetch } from "@/components/owner/owner-api";
 import { useAdminFinance, useServiceErp } from "./OwnerDashboardContexts";
 import { resolveGuideActivity, sectionGuideKey, sectionGuidesFor, type GuideActivityScope } from "@/lib/sectionGuideCatalog";
+import { sectionGuideQueryOptions } from "@/lib/sectionGuideQuery";
 
 export const SectionGuideActivityContext = createContext<GuideActivityScope | null>(null);
+/** Dashboard owns placement; embedded buttons remain usable outside it. */
+export const SectionGuidePlacementContext = createContext(false);
 
 
 /* ══ Section Guide helpers ════════════════════════════════════════ */
@@ -16,47 +19,41 @@ function getYouTubeEmbedUrl(url: string): string | null {
   return `https://www.youtube.com/embed/${m[1]}?rel=0&modestbranding=1`;
 }
 
-type GuideVideo = { id: number; section_key: string; title: string; video_url: string };
-
-export function SectionGuideButton({ sectionKey, activity }: { sectionKey: string; activity?: GuideActivityScope }) {
+export function SectionGuideButton({ sectionKey, activity, label }: { sectionKey: string; activity?: GuideActivityScope; label?: string }) {
+  const managedPlacement = useContext(SectionGuidePlacementContext);
   const context = useContext(SectionGuideActivityContext);
   const { unit } = useAdminFinance();
   const { providerId } = useServiceErp();
   const scope = resolveGuideActivity({ activity, context, providerId, financeType: unit.type });
+  if (managedPlacement) return null;
   if (scope === "both") return <div className="flex flex-wrap items-center gap-2">
-    <SectionGuidePlayer key={`${sectionKey}-property`} sectionKey={sectionGuideKey(sectionKey, "property")} label="شروحات العقارات" />
-    <SectionGuidePlayer key={`${sectionKey}-service`} sectionKey={sectionGuideKey(sectionKey, "service")} label="شروحات الخدمات" />
+    <SectionGuidePlayer key={`${sectionKey}-property`} sectionKey={sectionGuideKey(sectionKey, "property")} label={label ? `${label} — العقارات` : "شروحات العقارات"} />
+    <SectionGuidePlayer key={`${sectionKey}-service`} sectionKey={sectionGuideKey(sectionKey, "service")} label={label ? `${label} — الخدمات` : "شروحات الخدمات"} />
   </div>;
   const key = sectionGuideKey(sectionKey, scope);
-  return <SectionGuidePlayer key={key} sectionKey={key} />;
+  return <SectionGuidePlayer key={key} sectionKey={key} label={label} />;
 }
 
 function SectionGuidePlayer({ sectionKey, label = "شروحات القسم" }: { sectionKey: string; label?: string }) {
   const [open, setOpen] = useState(false);
-  const [activeVideo, setActiveVideo] = useState<GuideVideo | null>(null);
+  const [activeVideoId, setActiveVideoId] = useState<number | null>(null);
 
-  const { data: guides = [] } = useQuery<GuideVideo[]>({
-    queryKey: ["section-guides"],
-    queryFn: async () => {
-      const r = await apiFetch("/owner/section-guides");
-      if (!r.ok) return [];
-      return r.json();
-    },
-    staleTime: 5 * 60_000,
-  });
+  const { data: guides = [] } = useQuery(sectionGuideQueryOptions(apiFetch));
 
   const sectionVideos = sectionGuidesFor(guides, sectionKey);
+  const activeVideo = sectionVideos.find(video => video.id === activeVideoId) ?? null;
   if (sectionVideos.length === 0) return null;
 
-  function openModal() { setActiveVideo(null); setOpen(true); }
-  function closeModal() { setOpen(false); setActiveVideo(null); }
+  function openModal() { setActiveVideoId(null); setOpen(true); }
+  function closeModal() { setOpen(false); setActiveVideoId(null); }
 
   return (
     <>
       <button
         data-guide-section={sectionKey}
         onClick={openModal}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-xs font-semibold transition-colors"
+        type="button"
+        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary/10 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <Play className="w-3 h-3 fill-primary" />
         {label}
@@ -80,7 +77,7 @@ function SectionGuidePlayer({ sectionKey, label = "شروحات القسم" }: {
               <div className="flex items-center gap-2">
                 {activeVideo && (
                   <button
-                    onClick={() => setActiveVideo(null)}
+                    onClick={() => setActiveVideoId(null)}
                     className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-muted transition-colors me-1"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -119,7 +116,7 @@ function SectionGuidePlayer({ sectionKey, label = "شروحات القسم" }: {
                 {sectionVideos.map((v, i) => (
                   <button
                     key={v.id}
-                    onClick={() => setActiveVideo(v)}
+                    onClick={() => setActiveVideoId(v.id)}
                     className="w-full flex items-center gap-3 px-5 py-4 hover:bg-muted/50 transition-colors text-start"
                   >
                     <span className="w-7 h-7 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center shrink-0">

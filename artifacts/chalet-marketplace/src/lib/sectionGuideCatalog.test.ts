@@ -78,8 +78,8 @@ test("a selected service never falls back to property videos, even inside a mixe
 test("mixed consolidated finance exposes separate property and service guide buttons", () => {
   assert.equal(resolveGuideActivity({ context: "both", financeType: "all" }), "both");
   const source = readFileSync(new URL("../components/owner/SectionGuideButton.tsx", import.meta.url), "utf8");
-  assert.ok(source.includes('label="شروحات العقارات"'));
-  assert.ok(source.includes('label="شروحات الخدمات"'));
+  assert.ok(source.includes('"شروحات العقارات"'));
+  assert.ok(source.includes('"شروحات الخدمات"'));
   assert.ok(source.includes('sectionGuideKey(sectionKey, "property")'));
   assert.ok(source.includes('sectionGuideKey(sectionKey, "service")'));
   assert.ok(source.includes("key={key}"));
