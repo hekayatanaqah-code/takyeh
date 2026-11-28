@@ -1096,11 +1096,13 @@ export default function Dashboard() {
         <Dialog open={supportOpen} onOpenChange={setSupportOpen}>
           <DialogContent dir="rtl" className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto">
             <DialogHeader className="text-right">
-              <DialogTitle>مركز الدعم والطلبات</DialogTitle>
+              <div className="flex items-center justify-between gap-2 pe-6">
+                <DialogTitle>مركز الدعم والطلبات</DialogTitle>
+                {supportOpen && <SectionGuideToolbar sectionKey="support" />}
+              </div>
               <DialogDescription>تواصل مع إدارة تكيّة وتابع طلباتك، مهما كانت باقتك أو حالة أنشطتك.</DialogDescription>
             </DialogHeader>
             {supportOpen && <>
-              <SectionGuideToolbar sectionKey="support" />
               <OwnerSupportTab />
             </>}
           </DialogContent>
@@ -1437,7 +1439,15 @@ export default function Dashboard() {
 
               {/* Tab bar */}
               <SectionGuideButton sectionKey="adminFinance" />
-              <OwnerSubnav highContrast label="تبويبات الشؤون الإدارية والمالية" className="gap-x-1 gap-y-3 pb-3 px-1 pt-1">
+              <OwnerSubnav highContrast label="تبويبات الشؤون الإدارية والمالية" className="gap-x-1 gap-y-1 px-1 pt-1"
+                actions={<SectionGuideToolbar sectionKey={FINANCE_TAB_GUIDE_KEYS[adminFinanceTab]}
+                  activity={resolveGuideActivity({
+                    financeType: (["revenue", "expenses", "reports", "history"] as string[]).includes(adminFinanceTab)
+                      ? financeUnit.type : selectedFinanceUnit.type,
+                    context: isCrossOwner ? "both" : businessType === "service"
+                      || (myApprovedProviders.length > 0 && !ownerChalets.length) ? "service" : "property",
+                  })}
+                  overviewKey="adminFinance" overviewLabel="شرح الشؤون الإدارية والمالية" />}>
                 {afTabs.map(tab => (
                   <button
                     key={tab.id}
@@ -1485,14 +1495,6 @@ export default function Dashboard() {
                 ...ownerChalets.map((property: any): FinanceUnit => ({ type: "chalet", id: property.id, submissionId: property.submissionId, name: property.nameAr || "عقار" })),
                 ...myApprovedProviders.map((provider): FinanceUnit => ({ type: "service", id: provider.id, name: provider.businessName })),
               ] }}>
-              <SectionGuideToolbar sectionKey={FINANCE_TAB_GUIDE_KEYS[adminFinanceTab]}
-                activity={resolveGuideActivity({
-                  financeType: (["revenue", "expenses", "reports", "history"] as string[]).includes(adminFinanceTab)
-                    ? financeUnit.type : selectedFinanceUnit.type,
-                  context: isCrossOwner ? "both" : businessType === "service"
-                    || (myApprovedProviders.length > 0 && !ownerChalets.length) ? "service" : "property",
-                })}
-                overviewKey="adminFinance" overviewLabel="شرح الشؤون الإدارية والمالية" />
               {(["revenue", "expenses", "reports", "history"] as string[]).includes(adminFinanceTab) && <FinancialActivityMultiSelect
                 activities={financialActivities}
                 value={financeSelection}
@@ -1562,7 +1564,10 @@ export default function Dashboard() {
         )}
 
         {/* Tabs */}
-        {tabs.length > 1 && !propertyRequestsOpen && <OwnerSubnav highContrast label="تبويبات إدارة العقارات" className="gap-x-1 gap-y-1 mb-6 pb-2 px-1">
+        {tabs.length > 0 && !propertyRequestsOpen && <OwnerSubnav highContrast label="تبويبات إدارة العقارات" className="gap-x-1 gap-y-1 px-1"
+          actions={<SectionGuideToolbar sectionKey={PROPERTY_TAB_GUIDE_KEYS[visiblePropertyTab]}
+            activity={!["offers", "chalets", "services"].includes(visiblePropertyTab) && selectedFinanceUnit.type === "all" && isCrossOwner ? "both" : "property"}
+            overviewKey={visiblePropertyTab === "chalets" ? "dashboard" : undefined} overviewLabel="شرح لوحة التحكم" />}>
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -1581,11 +1586,12 @@ export default function Dashboard() {
         </OwnerSubnav>}
 
         {/* Tab Content */}
-        <SectionGuideToolbar sectionKey={PROPERTY_TAB_GUIDE_KEYS[visiblePropertyTab]}
-          activity={!["offers", "chalets", "services"].includes(visiblePropertyTab) && selectedFinanceUnit.type === "all" && isCrossOwner ? "both" : "property"}
-          overviewKey={visiblePropertyTab === "chalets" ? "dashboard" : undefined} overviewLabel="شرح لوحة التحكم" />
         {visiblePropertyTab === "chalets" && (
-          <h2 className="mb-4 text-xl font-bold">{propertyRequestsOpen ? "متابعة الطلبات" : "إدارة عقاراتي"}</h2>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-xl font-bold">{propertyRequestsOpen ? "متابعة الطلبات" : "إدارة عقاراتي"}</h2>
+            {(tabs.length === 0 || propertyRequestsOpen) && <SectionGuideToolbar sectionKey="chalets" activity="property"
+              overviewKey="dashboard" overviewLabel="شرح لوحة التحكم" />}
+          </div>
         )}
         {visiblePropertyTab === "chalets" && (
           <ChaletsTab

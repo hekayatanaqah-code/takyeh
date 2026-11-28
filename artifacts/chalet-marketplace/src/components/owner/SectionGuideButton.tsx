@@ -53,7 +53,7 @@ function SectionGuidePlayer({ sectionKey, label = "شروحات القسم" }: {
         data-guide-section={sectionKey}
         onClick={openModal}
         type="button"
-        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary/10 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary/10 px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <Play className="w-3 h-3 fill-primary" />
         {label}

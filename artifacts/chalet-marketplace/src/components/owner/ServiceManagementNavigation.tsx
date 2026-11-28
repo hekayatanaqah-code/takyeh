@@ -9,7 +9,9 @@ export function ServiceManagementNavigation({ providers, value, onChange, quickS
   providers: ServiceCapabilities[]; value: string; onChange: (value: string) => void; quickSalesEnabled?: boolean;
 }) {
   return <div className="space-y-2">
-    <OwnerSubnav highContrast label="تبويبات إدارة الخدمة" className="gap-x-1 gap-y-2 pb-2 px-1">
+    <OwnerSubnav highContrast label="تبويبات إدارة الخدمة" className="gap-x-1 gap-y-2 pb-2 px-1"
+      actions={<SectionGuideToolbar sectionKey={SERVICE_TAB_GUIDE_KEYS[value]} activity="service"
+        overviewKey="management" overviewLabel="شرح إدارة الخدمات" />}>
     {serviceDashboardTabs(providers, quickSalesEnabled).map(tab => {
       const Icon = icons[tab.id];
       return <button key={tab.id} type="button" data-testid={`service-tab-${tab.id}`}
@@ -19,7 +21,5 @@ export function ServiceManagementNavigation({ providers, value, onChange, quickS
       </button>;
     })}
   </OwnerSubnav>
-    <SectionGuideToolbar sectionKey={SERVICE_TAB_GUIDE_KEYS[value]} activity="service"
-      overviewKey="management" overviewLabel="شرح إدارة الخدمات" />
   </div>;
 }

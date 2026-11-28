@@ -2,6 +2,8 @@ import { confirmMediaRemoval } from "@/components/confirm-media-removal";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { SectionGuideCatalogView } from "@/components/admin/SectionGuideCatalogView";
 import { uploadGuideFile, uploadFailure } from "@/lib/guide-video-upload";
+import { mergeSavedGuide, saveSectionGuide, uploadedGuideTitle } from "@/lib/sectionGuideSave";
+import type { GuideVideo } from "@/lib/sectionGuideQuery";
 import { toast, useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
 import {
@@ -1429,6 +1431,7 @@ export function SectionGuidesAdminTab() {
     },
   });
   const [newEntries, setNewEntries] = useState<Record<string, NewEntry>>({});
+  const guideTitles = useRef<Record<string, string>>({});
   const [showAdd, setShowAdd]       = useState<Record<string, boolean>>({});
   const [deleting, setDeleting]     = useState<Record<number, boolean>>({});
 
@@ -1437,27 +1440,28 @@ export function SectionGuidesAdminTab() {
     if (!newEntries[key]) setNewEntries(e => ({ ...e, [key]: { ...EMPTY_GUIDE_ENTRY } }));
   }
 
-  async function addGuide(key: string) {
-    const e = newEntries[key];
-    if (!e?.title.trim() || !e?.url.trim()) return;
+  async function addGuide(key: string, uploadedEntry?: NewEntry) {
+    const e = uploadedEntry ?? newEntries[key];
+    if (!e?.title.trim() || !e?.url.trim()) {
+      toast({ title: "لم يُحفظ الشرح", description: "يرجى كتابة العنوان وإضافة الفيديو ثم الضغط على حفظ ونشر الشرح", variant: "destructive" });
+      return;
+    }
     if (e.source === "youtube" && !getYouTubeEmbedUrl(e.url)) {
       toast({ title: "رابط غير صالح", description: "يرجى إدخال رابط يوتيوب صحيح", variant: "destructive" });
       return;
     }
     setNewEntries(n => ({ ...n, [key]: { ...n[key], saving: true } }));
     try {
-      const r = await apiFetch("/admin/section-guides", {
-        method: "POST",
-        body: JSON.stringify({ sectionKey: key, title: e.title.trim(), videoUrl: e.url.trim() }),
-      });
-      if (!r.ok) throw new Error();
+      const saved = await saveSectionGuide(apiFetch, { sectionKey: key, title: e.title, videoUrl: e.url });
+      qc.setQueryData<GuideVideo[]>(["section-guides"], previous => mergeSavedGuide(previous, saved));
       await qc.invalidateQueries({ queryKey: ["admin", "section-guides"] });
       await qc.invalidateQueries({ queryKey: ["section-guides"] });
       setNewEntries(n => ({ ...n, [key]: { ...EMPTY_GUIDE_ENTRY } }));
+      delete guideTitles.current[key];
       setShowAdd(s => ({ ...s, [key]: false }));
-      toast({ title: "تمت الإضافة ", description: `تمت إضافة "${e.title.trim()}" بنجاح` });
-    } catch {
-      toast({ title: "خطأ", description: "تعذّر الحفظ", variant: "destructive" });
+      toast({ title: "تم حفظ ونشر الشرح", description: `أصبح "${saved.title}" متاحاً للمالك في القسم المحدد` });
+    } catch (error) {
+      toast({ title: "لم يُحفظ الشرح", description: `${error instanceof Error ? error.message : "تعذّر الحفظ"}. رابط الملف محفوظ في النموذج؛ يمكنك إعادة محاولة الحفظ.`, variant: "destructive" });
       setNewEntries(n => ({ ...n, [key]: { ...n[key], saving: false } }));
     }
   }
@@ -1471,9 +1475,12 @@ export function SectionGuidesAdminTab() {
       toast({ title: "حجم الفيديو كبير", description: "الحد الأقصى المسموح 200MB", variant: "destructive" });
       return;
     }
+    const initialEntry = newEntries[key] ?? EMPTY_GUIDE_ENTRY;
+    const title = uploadedGuideTitle(file.name, initialEntry.title);
+    guideTitles.current[key] = title;
     setNewEntries(n => ({
       ...n,
-      [key]: { ...n[key], uploading: true, progress: 0, fileName: file.name, url: "" },
+      [key]: { ...n[key], title, uploading: true, progress: 0, fileName: file.name, url: "" },
     }));
     try {
       const request = await fetch(`${BASE}/api/storage/uploads/request-url`, {
@@ -1496,11 +1503,15 @@ export function SectionGuidesAdminTab() {
         setNewEntries(n => ({ ...n, [key]: { ...n[key], progress } }));
       });
       const videoUrl = `${BASE}/api/storage${uploadData.objectPath}`;
+      const uploadedEntry: NewEntry = {
+        ...initialEntry, source: "upload", title: uploadedGuideTitle(file.name, guideTitles.current[key]),
+        uploading: false, progress: 100, saving: false, url: videoUrl, fileName: file.name,
+      };
       setNewEntries(n => ({
         ...n,
-        [key]: { ...n[key], uploading: false, url: videoUrl, fileName: file.name },
+        [key]: uploadedEntry,
       }));
-      toast({ title: "تم رفع الفيديو ", description: "يمكنك الآن حفظ الشرح" });
+      await addGuide(key, uploadedEntry);
     } catch (error: any) {
       setNewEntries(n => ({
         ...n,
@@ -1537,7 +1548,8 @@ export function SectionGuidesAdminTab() {
           <h2 className="text-lg sm:text-xl font-bold text-white">إدارة شروحات الأقسام</h2>
           <p className="mt-2 text-sm sm:text-base leading-7 text-slate-200">
             اختر القسم المناسب، واضغط «إضافة فيديو»، ثم اكتب عنوان الشرح والصق <span className="font-bold text-amber-300">رابط يوتيوب</span> واحفظه.
-            يمكنك أيضاً رفع ملف فيديو مباشرةً وإضافة أكثر من شرح للقسم الواحد.
+            عند رفع ملف فيديو يُحفظ الشرح ويُنشر تلقائياً بعد اكتمال الرفع، ويُستخدم اسم الملف كعنوان إن لم تكتب عنواناً.
+            أما رابط يوتيوب فيتطلب الضغط على «حفظ ونشر الشرح».
             بعد الحفظ يظهر زر <span className="font-bold text-amber-300">شروحات القسم</span> للمالك داخل القسم نفسه.
           </p>
         </div>
@@ -1572,6 +1584,7 @@ export function SectionGuidesAdminTab() {
                 )}
                 <button
                   onClick={() => toggleAdd(key)}
+                  disabled={entry.uploading || entry.saving}
                   className={`shrink-0 inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors ${
                     isOpen
                       ? "bg-muted text-muted-foreground hover:bg-muted/80"
@@ -1591,6 +1604,7 @@ export function SectionGuidesAdminTab() {
                         {toAr(idx + 1)}
                       </span>
                       <span className="flex-1 text-sm font-medium text-foreground truncate">{g.title}</span>
+                      <span className="shrink-0 text-[11px] font-semibold text-green-600">محفوظ ومنشور</span>
                       <a
                         href={g.videoUrl}
                         target="_blank"
@@ -1629,7 +1643,12 @@ export function SectionGuidesAdminTab() {
                         dir="rtl"
                         placeholder="مثال: طريقة إضافة شاليه جديد"
                         value={entry.title}
-                        onChange={e => setNewEntries(n => ({ ...n, [key]: { ...n[key], title: e.target.value } }))}
+                        disabled={entry.saving}
+                        onChange={e => {
+                          const title = e.target.value;
+                          guideTitles.current[key] = title;
+                          setNewEntries(n => ({ ...n, [key]: { ...n[key], title } }));
+                        }}
                         className="w-full h-9 px-3 rounded-lg border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                       />
                     </div>
@@ -1641,6 +1660,7 @@ export function SectionGuidesAdminTab() {
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
+                          disabled={entry.uploading || entry.saving}
                           onClick={() => setNewEntries(n => ({ ...n, [key]: { ...n[key], source: "youtube", url: "", fileName: "" } }))}
                           className={`h-10 rounded-lg border text-xs font-bold transition-colors ${entry.source === "youtube" ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground hover:bg-muted"}`}
                         >
@@ -1648,6 +1668,7 @@ export function SectionGuidesAdminTab() {
                         </button>
                         <button
                           type="button"
+                          disabled={entry.uploading || entry.saving}
                           onClick={() => setNewEntries(n => ({ ...n, [key]: { ...n[key], source: "upload", url: "", fileName: "" } }))}
                           className={`h-10 rounded-lg border text-xs font-bold transition-colors ${entry.source === "upload" ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground hover:bg-muted"}`}
                         >
@@ -1676,7 +1697,7 @@ export function SectionGuidesAdminTab() {
                           type="file"
                           accept="video/*"
                           className="hidden"
-                          disabled={entry.uploading}
+                          disabled={entry.uploading || entry.saving}
                           onChange={event => {
                             const file = event.target.files?.[0];
                             if (file) void uploadGuideVideo(key, file);
@@ -1687,16 +1708,23 @@ export function SectionGuidesAdminTab() {
                           <div className="w-full space-y-2" role="status" aria-live="polite">
                             <span className="flex items-center justify-center gap-2 text-sm font-semibold">
                               <Loader2 className="h-4 w-4 animate-spin" />
-                              {entry.progress === 100 ? "اكتمل نقل الفيديو، جارٍ تأكيد الحفظ..." : `جارٍ رفع الفيديو — ${toAr(entry.progress)}٪`}
+                              {entry.progress === 100 ? "اكتمل نقل الفيديو، جارٍ تأكيد رفع الملف..." : `جارٍ رفع الفيديو — ${toAr(entry.progress)}٪`}
                             </span>
                             <progress className="h-2 w-full accent-primary" max={100} value={entry.progress} aria-label="نسبة رفع الفيديو" />
                           </div>
+                        ) : entry.saving ? (
+                          <><Loader2 className="h-4 w-4 animate-spin" /><span className="text-xs font-semibold">جارٍ حفظ ونشر الشرح...</span></>
                         ) : entry.url ? (
-                          <><CheckCircle className="h-4 w-4" /><span className="min-w-0 truncate text-xs font-semibold">{entry.fileName} — تم الرفع، اضغط للتغيير</span></>
+                          <><CheckCircle className="h-4 w-4" /><span className="min-w-0 truncate text-xs font-semibold">{entry.fileName} — رُفع الملف ولم يُنشر الشرح بعد</span></>
                         ) : (
                           <><Upload className="h-4 w-4" /><span className="text-xs font-semibold">اختر فيديو كاملاً للرفع (حتى 200MB)</span></>
                         )}
                       </label>
+                    )}
+                    {entry.source === "upload" && entry.url && !entry.saving && (
+                      <p role="status" className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                        الملف موجود في التخزين، لكنه لن يظهر للمالك قبل حفظ سجل الشرح. اضغط «حفظ ونشر الشرح» لإعادة المحاولة دون رفع الملف مجدداً.
+                      </p>
                     )}
                     {/* Save button */}
                     <div className="flex justify-end pt-1">
@@ -1705,7 +1733,7 @@ export function SectionGuidesAdminTab() {
                         disabled={entry.saving || entry.uploading || !entry.title.trim() || !entry.url.trim()}
                         className="h-9 px-5 rounded-lg bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 disabled:opacity-50 transition-colors"
                       >
-                        {entry.saving ? "جاري الحفظ..." : "حفظ الفيديو"}
+                        {entry.saving ? "جارٍ الحفظ والنشر..." : "حفظ ونشر الشرح"}
                       </button>
                     </div>
                   </div>
