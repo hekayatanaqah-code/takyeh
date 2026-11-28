@@ -1,3 +1,4 @@
+import { confirmMediaRemoval } from "@/components/confirm-media-removal";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useEffect, useState, useMemo, useRef } from "react";
@@ -150,6 +151,7 @@ function ServiceDigitalContractsTabInner() {
 
   async function uploadLogo(file: File) {
     if (isReadOnly) return onBlockedEdit();
+    if (logoUrl && !await confirmMediaRemoval()) return;
     setUploading(true);
     try {
       const url = await uploadFile(file);
@@ -239,7 +241,7 @@ function ServiceDigitalContractsTabInner() {
                 <img src={logoUrl} alt="شعار العقد" className="w-16 h-16 rounded-xl object-contain border border-border bg-muted/30 p-1" data-testid="img-service-contract-logo" />
                 <button
                   type="button"
-                  onClick={() => { if (isReadOnly) return onBlockedEdit(); setLogoUrl(""); }}
+                  onClick={async () => { if (isReadOnly) return onBlockedEdit(); if (await confirmMediaRemoval()) setLogoUrl(""); }}
                   title="إزالة الشعار"
                   data-testid="button-remove-service-logo"
                   disabled={saving || uploading}

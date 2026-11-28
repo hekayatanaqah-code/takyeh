@@ -1,3 +1,4 @@
+import { cleanupDetachedMedia } from "../lib/detached-media";
 import { insertRecords, updateRecords, writeRecords } from "@workspace/db/mutations";
 import { Router, Request, Response, NextFunction } from "express";
 import { lockResource } from "@workspace/db/transaction-lock";
@@ -565,6 +566,7 @@ router.patch("/my/submissions/:id", requireAuth, async (req: any, res) => {
       adminNote: null,
     }, eq(serviceProviderSubmissionsTable.id, id));
 
+  await cleanupDetachedMedia(submission, updated);
   return res.json(updated);
 });
 
@@ -698,6 +700,14 @@ router.patch("/my/approved/:id", requireAuth, async (req: any, res) => {
     ...parsed.data,
     ...insuranceConfig,
   }, eq(serviceProvidersTable.id, id));
+  // Registration and published activity are mirrors of the same live media.
+  const mediaPatch = Object.fromEntries(["logoUrl", "galleryPhotos", "videoUrl"]
+    .filter(key => key in parsed.data).map(key => [key, (parsed.data as Record<string, unknown>)[key]]));
+  if (provider.submissionId && Object.keys(mediaPatch).length) {
+    await db.update(serviceProviderSubmissionsTable).set(mediaPatch)
+      .where(eq(serviceProviderSubmissionsTable.id, provider.submissionId));
+  }
+  await cleanupDetachedMedia(provider, updated);
   return res.json(updated);
 });
 

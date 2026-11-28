@@ -1,3 +1,4 @@
+import { confirmMediaRemoval } from "@/components/confirm-media-removal";
 import { Plus, CheckCircle, Trash2, AlertTriangle, Star, Zap, Camera, Loader2, Image as ImageIcon, X } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -223,6 +224,7 @@ export function ServiceDetailsTab() {
   }
 
   async function handleLogoUpload(file: File) {
+    if (logoUrl && !await confirmMediaRemoval()) return;
     setUploadingLogo(true);
     try {
       const url = await uploadFile(file);
@@ -241,7 +243,8 @@ export function ServiceDetailsTab() {
     } finally { setUploadingGallery(false); }
   }
 
-  function removeGalleryItem(idx: number) {
+  async function removeGalleryItem(idx: number) {
+    if (!await confirmMediaRemoval()) return;
     const remainingPhotos = galleryPhotos.filter((_, index) => index !== idx);
     setGalleryPhotos(remainingPhotos);
     setPhotoCaptions(galleryPhotos.flatMap((_, index) => index === idx ? [] : [photoCaptions[index] ?? ""]));
@@ -260,6 +263,7 @@ export function ServiceDetailsTab() {
   }
 
   async function handleActivityVideoUpload(file: File) {
+    if (form?.videoUrl && !await confirmMediaRemoval()) return;
     if (isReadOnly) return onBlockedEdit();
     if (!file.type.startsWith("video/") || file.size > 15 * 1024 * 1024) {
       toast({ title: "تعذر رفع الفيديو", description: "اختر ملف فيديو بحجم لا يتجاوز ١٥ ميجابايت.", variant: "destructive" });
@@ -608,7 +612,7 @@ export function ServiceDetailsTab() {
           {form.videoUrl && <div className="space-y-2">
             <video src={form.videoUrl} controls preload="metadata" className="w-full max-h-64 rounded-xl bg-black" data-testid="activity-video-preview" />
             <Button type="button" variant="outline" size="sm" disabled={isReadOnly || saving || uploadingVideo}
-              onClick={() => setForm(previous => previous ? { ...previous, videoUrl: "" } : previous)}>إزالة الفيديو</Button>
+              onClick={async () => { if (await confirmMediaRemoval()) setForm(previous => previous ? { ...previous, videoUrl: "" } : previous); }}>إزالة الفيديو</Button>
           </div>}
           <Input id={`activity-video-${providerId}`} type="file" accept="video/*" data-testid="input-activity-video"
             aria-label="رفع فيديو النشاط" disabled={isReadOnly || saving || uploadingVideo}

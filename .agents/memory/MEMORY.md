@@ -102,3 +102,4 @@
 - [Official launch domain](official-launch-domain.md) — user designated takyeh.sa for launch; verify actual binding rather than assuming deployment completion.
 - [MariaDB Hostinger migration](mariadb-hostinger-boundaries.md) — target MariaDB 10.11; seed settings/admin only; successful SQL import does not prove runtime or lock compatibility.
 - [Cloud runtime boundaries](cloud-runtime-boundaries.md) — root startup now targets generic Node.js on Render; moving hosts does not authorize database conversion or data repair.
+- [Confirmed media deletion](media-deletion-boundaries.md) — confirm removals, unlink only after saving and checking every attachment reference; never sweep unrelated files.

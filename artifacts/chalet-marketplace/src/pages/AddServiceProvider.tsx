@@ -1,3 +1,4 @@
+import { confirmMediaRemoval } from "@/components/confirm-media-removal";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { fromAr, toAr, registrationPhoneDigits, localRegistrationPhone } from "@/lib/utils";
 import { arabicServiceCategoryLabel, isArabicServiceCategoryName } from "@/lib/serviceCategoryLabel";
@@ -371,6 +372,7 @@ export default function AddServiceProvider() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    if (logo && !await confirmMediaRemoval()) return;
     setIsUploadingLogo(true);
     setUploadError(null);
     const preview = URL.createObjectURL(file);
@@ -379,7 +381,7 @@ export default function AddServiceProvider() {
     if (url) {
       setLogo({ url, name: file.name, preview });
     } else {
-      setLogo(null);
+      setLogo(logo);
       setUploadError("فشل تحميل الشعار. يرجى المحاولة مرة أخرى.");
     }
     setIsUploadingLogo(false);
@@ -422,13 +424,15 @@ export default function AddServiceProvider() {
     }
   };
 
-  const removeGalleryPhoto = (idx: number) =>
-    setGallery((prev) => prev.filter((_, i) => i !== idx));
+  const removeGalleryPhoto = async (idx: number) => {
+    if (await confirmMediaRemoval()) setGallery((prev) => prev.filter((_, i) => i !== idx));
+  };
 
   const handleVideoInput = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    if (video && !await confirmMediaRemoval()) return;
     if (!file.type.startsWith("video/")) {
       setUploadError("يرجى اختيار ملف فيديو صحيح.");
       return;
@@ -445,7 +449,7 @@ export default function AddServiceProvider() {
     if (url) {
       setVideo({ url, name: file.name, preview });
     } else {
-      setVideo(null);
+      setVideo(video);
       setUploadError("فشل تحميل الفيديو. يرجى المحاولة مرة أخرى أو اختيار مقطع أقصر.");
     }
     setIsUploadingVideo(false);
@@ -1230,7 +1234,7 @@ export default function AddServiceProvider() {
                   )}
                   <button
                     type="button"
-                    onClick={() => setLogo(null)}
+                    onClick={async () => { if (await confirmMediaRemoval()) setLogo(null); }}
                     className="absolute top-1 left-1 w-6 h-6 bg-black/60 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -1350,7 +1354,7 @@ export default function AddServiceProvider() {
                     )}
                     <button
                       type="button"
-                      onClick={() => setVideo(null)}
+                      onClick={async () => { if (await confirmMediaRemoval()) setVideo(null); }}
                       className="absolute top-2 left-2 w-7 h-7 bg-black/60 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                     >
                       <X className="w-4 h-4" />

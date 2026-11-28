@@ -1,3 +1,4 @@
+import { confirmMediaRemoval } from "@/components/confirm-media-removal";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { SectionGuideCatalogView } from "@/components/admin/SectionGuideCatalogView";
 import { uploadGuideFile, uploadFailure } from "@/lib/guide-video-upload";
@@ -1510,6 +1511,7 @@ export function SectionGuidesAdminTab() {
   }
 
   async function deleteGuide(id: number) {
+    if (!await confirmMediaRemoval(false)) return;
     setDeleting(d => ({ ...d, [id]: true }));
     try {
       const r = await apiFetch(`/admin/section-guides/${id}`, { method: "DELETE" });

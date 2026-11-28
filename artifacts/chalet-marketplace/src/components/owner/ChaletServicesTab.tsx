@@ -1,3 +1,4 @@
+import { confirmMediaRemoval } from "@/components/confirm-media-removal";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useEffect, useState, useRef } from "react";
@@ -227,6 +228,7 @@ export function ChaletServicesTab() {
   });
 
   async function handleMainImageUpload(file: File) {
+    if (form.imageUrl && !await confirmMediaRemoval()) return;
     const error = serviceImageError(file);
     if (error) { toast({ title: error, variant: "destructive" }); return; }
     const epoch = uploadEpoch.current;
@@ -258,7 +260,8 @@ export function ChaletServicesTab() {
     });
   }
 
-  function removeGalleryItem(idx: number) {
+  async function removeGalleryItem(idx: number) {
+    if (!await confirmMediaRemoval()) return;
     setForm((f) => ({ ...f, gallery: f.gallery.filter((_, i) => i !== idx) }));
   }
 
@@ -484,7 +487,7 @@ export function ChaletServicesTab() {
                 <div className="relative inline-block">
                   <img src={form.imageUrl} alt="صورة الخدمة" className="w-28 h-20 object-cover rounded-lg border border-border" />
                   <button
-                    onClick={() => setForm((f) => ({ ...f, imageUrl: "" }))}
+                    onClick={async () => { if (await confirmMediaRemoval()) setForm((f) => ({ ...f, imageUrl: "" })); }}
                     className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-destructive text-white rounded-full text-xs flex items-center justify-center shadow"
                   >×</button>
                 </div>

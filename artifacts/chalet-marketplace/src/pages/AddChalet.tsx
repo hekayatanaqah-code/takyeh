@@ -1,3 +1,4 @@
+import { confirmMediaRemoval } from "@/components/confirm-media-removal";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { fromAr, toAr, whatsappDigits, registrationPhoneDigits, localRegistrationPhone } from "@/lib/utils";
 import { useSearch, useLocation } from "wouter";
@@ -645,7 +646,8 @@ export default function AddChalet() {
     }
   };
 
-  const removePhoto = (idx: number) => {
+  const removePhoto = async (idx: number) => {
+    if (!await confirmMediaRemoval()) return;
     setPhotos((prev) => {
       const next = [...prev];
       if (next[idx].preview) URL.revokeObjectURL(next[idx].preview);
@@ -679,6 +681,7 @@ export default function AddChalet() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    if (video && !await confirmMediaRemoval()) return;
     if (!file.type.startsWith("video/")) {
       setVideoError("يرجى اختيار ملف فيديو صالح");
       return;
@@ -695,13 +698,15 @@ export default function AddChalet() {
     if (url) {
       setVideo({ url, name: file.name, preview });
     } else {
-      setVideo({ url: "error", name: file.name, preview });
+      setVideo(video);
+      URL.revokeObjectURL(preview);
       setVideoError("فشل رفع الفيديو. يرجى المحاولة مرة أخرى.");
     }
     setIsUploadingVideo(false);
   };
 
-  const removeVideo = () => {
+  const removeVideo = async () => {
+    if (!await confirmMediaRemoval()) return;
     if (video?.preview) URL.revokeObjectURL(video.preview);
     setVideo(null);
     setVideoError(null);
@@ -711,6 +716,7 @@ export default function AddChalet() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    if (logoUrl && !await confirmMediaRemoval()) return;
     if (!file.type.startsWith("image/")) { setLogoError("يرجى اختيار ملف صورة صالح"); return; }
     if (file.size > 2 * 1024 * 1024) { setLogoError("حجم الشعار يتجاوز 2MB"); return; }
     setLogoError(null);
@@ -719,11 +725,12 @@ export default function AddChalet() {
     setLogoPreview(preview);
     const url = await uploadFile(file);
     if (url) { setLogoUrl(url); }
-    else { setLogoUrl(""); setLogoError("فشل رفع الشعار. يرجى المحاولة مرة أخرى."); }
+    else { setLogoUrl(logoUrl); setLogoPreview(logoPreview); URL.revokeObjectURL(preview); setLogoError("فشل رفع الشعار. بقي الشعار السابق دون تغيير."); }
     setIsUploadingLogo(false);
   };
 
-  const removeLogo = () => {
+  const removeLogo = async () => {
+    if (!await confirmMediaRemoval()) return;
     if (logoPreview) URL.revokeObjectURL(logoPreview);
     setLogoUrl("");
     setLogoPreview("");

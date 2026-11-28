@@ -1,3 +1,4 @@
+import { cleanupDetachedMedia } from "../lib/detached-media";
 import { insertRecords, updateRecords } from "@workspace/db/mutations";
 import { Router, type Request } from "express";
 import { lockResource } from "@workspace/db/transaction-lock";
@@ -575,6 +576,7 @@ router.patch("/:id", async (req, res) => {
   const saved = await updateRecords(db, chaletSubmissionsTable, updateSet as any, and(eq(chaletSubmissionsTable.id, id), eq(chaletSubmissionsTable.status, "needs_revision")), { id: chaletSubmissionsTable.id });
   if (!saved.length) return res.status(409).json({ error: "تغيرت حالة الطلب. لا يمكن إعادة إرسال طلب مرفوض نهائياً." });
 
+  await cleanupDetachedMedia(sub, { ...sub, ...updateSet });
   return res.json({ ok: true, message: "تم إعادة تقديم الطلب للمراجعة" });
 });
 

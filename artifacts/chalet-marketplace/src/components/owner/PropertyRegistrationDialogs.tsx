@@ -1,3 +1,4 @@
+import { confirmMediaRemoval } from "@/components/confirm-media-removal";
 import { useLocation } from "wouter";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { CheckCircle, AlertTriangle, RotateCcw, Lock, Zap, Edit2, Loader2, X, PauseCircle } from "lucide-react";
@@ -310,7 +311,8 @@ export function ResubmitDialog({
     return v.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "");
   }
 
-  function removePhoto(url: string) {
+  async function removePhoto(url: string) {
+    if (!await confirmMediaRemoval()) return;
     setPhotos(prev => prev.filter(p => p !== url));
   }
 
@@ -320,6 +322,7 @@ export function ResubmitDialog({
 
   async function handleResubmit() {
     if (!sub) return;
+    if (sub.logoUrl && sub.logoUrl !== chaletLogoUrl.trim() && !await confirmMediaRemoval()) return;
     if (!nameAr.trim())              { toast({ title: "اسم العقار مطلوب",          variant: "destructive" }); return; }
     if (!descriptionAr.trim())       { toast({ title: "الوصف مطلوب",                 variant: "destructive" }); return; }
     if (!whatsappNumber.trim())      { toast({ title: "رقم الواتساب مطلوب",         variant: "destructive" }); return; }

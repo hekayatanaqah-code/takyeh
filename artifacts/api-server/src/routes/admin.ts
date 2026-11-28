@@ -1,3 +1,4 @@
+import { cleanupDetachedMedia } from "../lib/detached-media";
 import { supportRequestsQueryTable, supportMessagesQueryTable } from "@workspace/db/runtime-models";
 import { deleteRecords, insertRecords, updateRecords, writeRecords } from "@workspace/db/mutations";
 import { addSqlDays } from "@workspace/db/sql-expressions";
@@ -4223,9 +4224,11 @@ router.post("/section-guides", requirePlatformSettingsAdmin, async (req, res) =>
 router.put("/section-guides/:id", requirePlatformSettingsAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
+    const [previous] = await db.select().from(sectionGuidesTable).where(eq(sectionGuidesTable.id, id));
     const { title, videoUrl } = req.body as { title?: string; videoUrl?: string };
     const [row] = await updateRecords(db, sectionGuidesTable, { ...(title !== undefined && { title }), ...(videoUrl !== undefined && { videoUrl }) }, eq(sectionGuidesTable.id, id));
     if (!row) return res.status(404).json({ error: "غير موجود" });
+    if (previous) await cleanupDetachedMedia(previous, row);
     return res.json(row);
   } catch (err) {
     console.error("[PUT /admin/section-guides]", err);
@@ -4236,7 +4239,8 @@ router.put("/section-guides/:id", requirePlatformSettingsAdmin, async (req, res)
 router.delete("/section-guides/:id", requirePlatformSettingsAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    await db.delete(sectionGuidesTable).where(eq(sectionGuidesTable.id, id));
+    const [previous] = await deleteRecords(db, sectionGuidesTable, eq(sectionGuidesTable.id, id));
+    if (previous) await cleanupDetachedMedia(previous);
     return res.json({ ok: true });
   } catch (err) {
     console.error("[DELETE /admin/section-guides]", err);

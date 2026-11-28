@@ -1,3 +1,4 @@
+import { cleanupDetachedMedia } from "../lib/detached-media";
 import { insertRecords, updateRecords, writeRecords } from "@workspace/db/mutations";
 import { ownerBroadcastPreferencesTable } from "@workspace/db";
 import { sqlInteger,sqlArrayFallback,sqlEmptyTextArray,sqlEmptyJsonArray,sqlText,sqlBoolean,sqlRegex,sqlOwnerId } from "@workspace/db/sql-expressions";
@@ -5537,6 +5538,15 @@ router.patch("/submissions/:id", requireAuth, async (req, res) => {
     await db.update(chaletsTable).set(timesPatch).where(eq(chaletsTable.submissionId, submissionId));
   }
 
+  // Published mirrors are live references too. Update both before cleanup.
+  const mediaPatch = Object.fromEntries(
+    ["photos", "photoCaptions", "videoUrl", "logoUrl"]
+      .filter(key => key in updateData).map(key => [key, updateData[key]]),
+  );
+  if (Object.keys(mediaPatch).length) {
+    await db.update(chaletsTable).set(mediaPatch).where(eq(chaletsTable.submissionId, submissionId));
+    await cleanupDetachedMedia(sub, { ...sub, ...updateData });
+  }
   return res.json({ ok: true });
 });
 
@@ -5879,8 +5889,11 @@ router.patch("/chalets/:chaletId/services/:serviceId", async (req, res) => {
   if (body.minPersons !== undefined) patch.minPersons = body.minPersons;
   if (body.maxPersons !== undefined) patch.maxPersons = body.maxPersons;
   if (body.maxQuantity !== undefined) patch.maxQuantity = body.maxQuantity;
+  const [previousMedia] = await db.select().from(chaletServicesTable)
+    .where(and(eq(chaletServicesTable.id, serviceId), eq(chaletServicesTable.chaletId, chaletId)));
   const [updated] = await updateRecords(db, chaletServicesTable, patch, and(eq(chaletServicesTable.id, serviceId), eq(chaletServicesTable.chaletId, chaletId)));
   if (!updated) return res.status(404).json({ error: "not found" });
+  if (previousMedia) await cleanupDetachedMedia(previousMedia, updated);
   return res.json(updated);
 });
 
@@ -5890,7 +5903,10 @@ router.delete("/chalets/:chaletId/services/:serviceId", async (req, res) => {
   const chaletId = Number(req.params.chaletId);
   const serviceId = Number(req.params.serviceId);
   if (!(await verifyOwnerChalet(ownerId, chaletId))) return res.status(403).json({ error: "forbidden" });
+  const [previousMedia] = await db.select().from(chaletServicesTable)
+    .where(and(eq(chaletServicesTable.id, serviceId), eq(chaletServicesTable.chaletId, chaletId)));
   await db.delete(chaletServicesTable).where(and(eq(chaletServicesTable.id, serviceId), eq(chaletServicesTable.chaletId, chaletId)));
+  if (previousMedia) await cleanupDetachedMedia(previousMedia);
   return res.json({ ok: true });
 });
 

@@ -1,3 +1,4 @@
+import { confirmMediaRemoval } from "@/components/confirm-media-removal";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useEffect, useState, useMemo, useRef } from "react";
@@ -74,6 +75,7 @@ export function ContractSettingsTab() {
   }
 
   async function handleLogoUpload(file: File) {
+    if (logoUrl && !await confirmMediaRemoval()) return;
     setLogoUploading(true);
     try {
       const url = await uploadFile(file);
@@ -163,7 +165,7 @@ export function ContractSettingsTab() {
                 <p className="text-sm font-medium text-foreground">تم رفع الشعار</p>
                 <p className="text-xs text-muted-foreground mt-0.5">انقر لتغيير الشعار</p>
               </div>
-              <button type="button" onClick={(e) => { e.stopPropagation(); setLogoUrl(""); }}
+              <button type="button" onClick={async (e) => { e.stopPropagation(); if (await confirmMediaRemoval()) setLogoUrl(""); }}
                 className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-red-400 hover:text-red-600 transition-colors shrink-0">
                 <X className="w-4 h-4" />
               </button>
@@ -460,6 +462,7 @@ export function ContractsArchiveTab() {
   async function handleLogoFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (logoUrl && !await confirmMediaRemoval()) { e.target.value = ""; return; }
     setLogoUploading(true);
     try {
       const url = await uploadFile(file);
@@ -637,7 +640,7 @@ export function ContractsArchiveTab() {
                 />
                 <button
                   type="button"
-                  onClick={() => setLogoUrl("")}
+                  onClick={async () => { if (await confirmMediaRemoval()) setLogoUrl(""); }}
                   title="إزالة الشعار"
                   className="absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center text-xs leading-none hover:bg-destructive/80 transition-colors"
                 >
