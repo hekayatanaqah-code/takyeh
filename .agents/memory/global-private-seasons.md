@@ -20,3 +20,9 @@ Service-season search quotes apply the chosen registration's multiplier and exis
 **Why:** The new public season search needs meaningful season prices without changing ordinary service appointments, historical amounts or owner-confirmed charging.
 
 **How to apply:** State the unit and estimate clearly; do not silently turn multiple selected dates into one continuous reservation or automatically reprice stored appointments.
+
+Official season cards must represent genuine owner inventory, not review demonstrations. Approving a design does not approve carrying its Preview dataset into a release.
+
+**Why:** The user explicitly required removal of the reviewed season/property/activity fixtures before the approved GitHub release, without touching real owner records.
+
+**How to apply:** Remove only provenance-verified fixture records after checking for shared registrations, real activity and media. Preserve genuine central definitions and owner data; never use broad name-based deletes or a table-reset demo seeder. Keep legitimate system catalog initialization separate from demonstration inventory.

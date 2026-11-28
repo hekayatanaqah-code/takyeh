@@ -14,8 +14,9 @@ import marketplaceRouter from "./marketplace-seasons";
 import { quotePropertyPrice } from "../lib/property-offer-pricing";
 import { logger } from "../lib/logger";
 
-const ownerId = `preview-season-test-${randomUUID()}`;
+const ownerId = `marketplace-season-integration-${randomUUID()}`;
 const inactiveOwnerId = `${ownerId}-expired`;
+const previewFixtureOwner = `preview-season-test-${randomUUID()}`;
 const propertyIds: number[] = [], submissionIds: number[] = [], providerIds: number[] = [], providerSubmissionIds: number[] = [], seasonIds: number[] = [];
 let server: Server | undefined, base = "", centralId: number, propertyId: number, submissionId: number, providerId: number;
 async function read(path: string): Promise<{ status: number; body: any }> {
@@ -29,9 +30,11 @@ before(async () => {
   const host = new URL(process.env.DATABASE_URL!).hostname;
   assert.equal(process.env.NODE_ENV, "test", "Run development integration tests with NODE_ENV=test");
   assert.ok(!host.includes("render.com") && !host.startsWith("dpg-"), "Never seed the external production database");
-  await db.insert(ownerSubscriptionsTable).values({ ownerId, status: "active", paymentStatus: "paid", expiresAt: new Date("2099-01-01") });
-  for (const variant of ["approved", "pending", "inactive", "deleted", "expired-owner"]) {
-    const owner = variant === "expired-owner" ? inactiveOwnerId : ownerId;
+  await db.insert(ownerSubscriptionsTable).values([ownerId, previewFixtureOwner].map(id => ({
+    ownerId: id, status: "active", paymentStatus: "paid", expiresAt: new Date("2099-01-01"),
+  })));
+  for (const variant of ["approved", "pending", "inactive", "deleted", "expired-owner", "preview-fixture"]) {
+    const owner = variant === "expired-owner" ? inactiveOwnerId : variant === "preview-fixture" ? previewFixtureOwner : ownerId;
     const [submission] = await db.insert(chaletSubmissionsTable).values({
       ownerId: owner, nameAr: "عقار اختبار معزول", whatsappNumber: "0500000000", location: "بريدة",
       descriptionAr: "بيانات اختبار المعاينة", pricePerNight: "100",
@@ -47,8 +50,8 @@ before(async () => {
     propertyIds.push(property.id);
   }
   [propertyId] = propertyIds; [submissionId] = submissionIds;
-  for (const variant of ["approved", "pending", "inactive", "expired-owner"]) {
-    const owner = variant === "expired-owner" ? inactiveOwnerId : ownerId;
+  for (const variant of ["approved", "pending", "inactive", "expired-owner", "preview-fixture"]) {
+    const owner = variant === "expired-owner" ? inactiveOwnerId : variant === "preview-fixture" ? previewFixtureOwner : ownerId;
     const [submission] = await db.insert(serviceProviderSubmissionsTable).values({
       ownerId: owner, businessName: "نشاط اختبار معزول", category: "test", city: "بريدة",
       whatsappNumber: "0500000000", status: variant === "pending" ? "pending" : "approved",
@@ -61,7 +64,7 @@ before(async () => {
     providerIds.push(provider.id);
   }
   [providerId] = providerIds;
-  for (const variant of ["eligible", "unregistered", "inactive", "past", "opted-out"]) {
+  for (const variant of ["eligible", "unregistered", "inactive", "past", "opted-out", "preview-only"]) {
     const [season] = await db.insert(globalSeasonsTable).values({
       nameAr: `موسم اختبار ${variant} ${ownerId}`, startDate: variant === "past" ? "2000-01-03" : "2090-01-03",
       endDate: variant === "past" ? "2000-01-07" : "2090-01-07", isActive: variant !== "inactive",
@@ -74,7 +77,7 @@ before(async () => {
     dailyPrices: { "2090-01-05": { fullDay: 300 } },
   })));
   await db.insert(serviceSeasonsTable).values(providerIds.map(id => ({
-    providerId: id, ownerId: id === providerIds[3] ? inactiveOwnerId : ownerId, globalSeasonId: centralId,
+    providerId: id, ownerId: id === providerIds[3] ? inactiveOwnerId : id === providerIds[4] ? previewFixtureOwner : ownerId, globalSeasonId: centralId,
     name: "نسخة قديمة للاسم", startDate: "2001-01-01", endDate: "2001-01-02", multiplier: "2.00", isActive: true,
   })));
   for (const id of [seasonIds[2], seasonIds[3], seasonIds[4]]) {
@@ -82,6 +85,13 @@ before(async () => {
     await db.insert(serviceSeasonsTable).values({ providerId, ownerId, globalSeasonId: id, name: "اختبار",
       startDate: "2090-01-03", endDate: "2090-01-07", isActive: id !== seasonIds[4] });
   }
+  await db.insert(chaletGlobalSeasonsTable).values({
+    submissionId: submissionIds[5], globalSeasonId: seasonIds[5], enabled: true,
+  });
+  await db.insert(serviceSeasonsTable).values({
+    providerId: providerIds[4], ownerId: previewFixtureOwner, globalSeasonId: seasonIds[5],
+    name: "Preview fixture must not publish", startDate: "2090-01-03", endDate: "2090-01-07", isActive: true,
+  });
   await db.insert(serviceSeasonsTable).values({ providerId, ownerId, name: "موسم خاص لا يظهر للضيوف",
     startDate: "2090-01-03", endDate: "2090-01-07", multiplier: "9.00" });
   await db.insert(chaletSeasonsTable).values({ ownerId, submissionId, nameAr: "موسم عقار خاص", startDate: "2090-01-06",
@@ -123,7 +133,7 @@ after(async () => {
   }
   if (providerSubmissionIds.length) await db.delete(serviceProviderSubmissionsTable).where(inArray(serviceProviderSubmissionsTable.id, providerSubmissionIds));
   if (seasonIds.length) await db.delete(globalSeasonsTable).where(inArray(globalSeasonsTable.id, seasonIds));
-  await db.delete(ownerSubscriptionsTable).where(eq(ownerSubscriptionsTable.ownerId, ownerId));
+  await db.delete(ownerSubscriptionsTable).where(inArray(ownerSubscriptionsTable.ownerId, [ownerId, previewFixtureOwner]));
   await pool.end();
 });
 
@@ -133,6 +143,11 @@ it("catalog counts only active approved inventory with explicit active central r
   assert.deepEqual(body.filter((row: any) => seasonIds.includes(row.id)).map((row: any) => ({
     id: row.id, properties: row.propertyCount, services: row.serviceCount,
   })), [{ id: centralId, properties: 1, services: 1 }]);
+});
+it("a central season enabled only on Preview fixtures stays unavailable even with active subscriptions", async () => {
+  const response = await read(`/${seasonIds[5]}/search?dates=2090-01-03&period=full_day`);
+  assert.equal(response.status, 404);
+  assert.ok(!(await read("")).body.some((season: any) => season.id === seasonIds[5]));
 });
 it("search prices every selected date using property season overrides, service multiplier and existing offers", async () => {
   const { status, body } = await search();

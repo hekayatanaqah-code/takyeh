@@ -19,7 +19,6 @@
     "test:mariadb-mutations": "tsx --test ./src/mariadb/mutations.integration.test.ts",
     "test:mariadb-commands": "tsx --test ./src/mariadb/commands.integration.test.ts",
     "test:mariadb-models": "tsx --test ./src/mariadb/schema-model.integration.test.ts",
-    "seed-chalets": "tsx ./src/seed-chalets.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

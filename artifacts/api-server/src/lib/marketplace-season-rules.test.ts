@@ -1,8 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dateOverlapsBooking, isSeasonDate, propertyDateBlocked, propertyPeriodConflicts, selectedSeasonDates, serviceDayAvailable } from "./marketplace-season-rules";
+import { dateOverlapsBooking, isPreviewSeasonFixtureOwner, isSeasonDate, propertyDateBlocked, propertyPeriodConflicts, selectedSeasonDates, serviceDayAvailable } from "./marketplace-season-rules";
 
 const season = { startDate: "2090-01-03", endDate: "2090-01-07" };
+test("reserved Preview identities are excluded without filtering genuine owner IDs or Arabic names", () => {
+  for (const id of ["preview-season-demo-example", "preview-season-visual-example", "preview-season-test-example"]) {
+    assert.equal(isPreviewSeasonFixtureOwner(id), true);
+  }
+  for (const id of ["owner_123", "genuine-user-uuid", null, undefined]) {
+    assert.equal(isPreviewSeasonFixtureOwner(id), false);
+  }
+});
 test("season selection preserves non-consecutive days and includes both boundaries", () => {
   assert.deepEqual(selectedSeasonDates("2090-01-07,2090-01-03", season, "2090-01-02"), ["2090-01-03", "2090-01-07"]);
   assert.deepEqual(selectedSeasonDates("2090-01-07", season, "2090-01-07"), ["2090-01-07"]);

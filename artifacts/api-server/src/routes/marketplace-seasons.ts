@@ -13,7 +13,7 @@ import { activeInventoryOwnerIds as activePropertyOwners, isPausedNow, isBufferB
 import { activeInventoryOwnerIds as activeServiceOwners } from "./providers";
 import { currentCatalogDay, publicCatalogItem } from "../lib/provider-catalog";
 import { getSelectedDatePropertyQuotes } from "../lib/property-offer-pricing";
-import { dateOverlapsBooking, isSeasonDate, propertyDateBlocked, propertyPeriodConflicts, selectedSeasonDates, serviceDayAvailable } from "../lib/marketplace-season-rules";
+import { dateOverlapsBooking, isPreviewSeasonFixtureOwner, isSeasonDate, propertyDateBlocked, propertyPeriodConflicts, selectedSeasonDates, serviceDayAvailable } from "../lib/marketplace-season-rules";
 
 const router = Router();
 
@@ -41,8 +41,10 @@ export async function marketplaceSeasonInventory(today = currentCatalogDay()) {
     activeServiceOwners(serviceRegistrations.map(row => row.provider.ownerId)),
   ]);
   const properties = propertyRegistrations.filter(row => !!row.property.ownerId
+    && !isPreviewSeasonFixtureOwner(row.property.ownerId)
     && propertyOwners.has(row.property.ownerId) && !isPausedNow(row.property, today));
   const services = serviceRegistrations.filter(row => row.registration.globalSeasonId != null
+    && !isPreviewSeasonFixtureOwner(row.provider.ownerId)
     && !!row.provider.ownerId && serviceOwners.has(row.provider.ownerId));
   const catalog = seasons.filter(season => isSeasonDate(season.startDate) && isSeasonDate(season.endDate)
     && season.startDate <= season.endDate).map(season => ({
