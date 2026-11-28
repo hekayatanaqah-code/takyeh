@@ -7,4 +7,16 @@ Keep centrally managed seasons separate from owner-created seasons, in both prop
 
 **Why:** The user requested the same public/custom choice for service owners as for properties. Copying global definitions into private seasons would make later admin edits inconsistent across products. Storing owner-specific settings on an association keeps shared definitions centrally controlled.
 
-**How to apply:** Read public names and dates from their current administrative definitions; removing a service's registration must not remove the public definition. Customer property calendars use active global seasons and honor per-property opt-outs. Property booking pricing checks owner-created seasons first, then enabled priced global seasons, then the property's base prices; do not assume service seasons change service pricing.
+**How to apply:** Read public names and dates from their current administrative definitions; removing a service's registration must not remove the public definition. Customer property calendars use active global seasons and honor per-property opt-outs. Property booking pricing checks owner-created seasons first, then enabled priced global seasons, then the property's base prices. A service season must never automatically rewrite an existing appointment's amount.
+
+The guest homepage's official seasons catalog requires explicit owner opt-in for at least one approved, active property or service activity. Only current/upcoming active central definitions qualify; private seasons never become homepage cards. No qualifying definition means no section or empty placeholder.
+
+**Why:** The user requested official early-booking seasons separately from ordinary search and owner-private calendars. An absent property association is not evidence that an owner opted into the official homepage campaign, even though ordinary calendars historically display central seasons unless explicitly opted out.
+
+**How to apply:** Keep homepage eligibility separate from general calendar season lists. Check every selected day against actual bookings, cleaning buffers, pauses, service closures and capacity, not merely availability mirrors. Use the Saudi server's day boundary for seasonal selections so guests abroad cannot select a server-past date. Preserve normal property pricing precedence and offer calculations.
+
+Service-season search quotes apply the chosen registration's multiplier and existing item offers, but remain estimates for one catalog-item unit on each selected day, not confirmed bookings or financial entries.
+
+**Why:** The new public season search needs meaningful season prices without changing ordinary service appointments, historical amounts or owner-confirmed charging.
+
+**How to apply:** State the unit and estimate clearly; do not silently turn multiple selected dates into one continuous reservation or automatically reprice stored appointments.

@@ -87,6 +87,8 @@ interface DualCalendarPickerProps {
   inline?: boolean;
   /** Dates (YYYY-MM-DD) marked as occupied with a neutral dot; does not affect selection. */
   occupiedDates?: string[];
+  /** Render blank cells for days outside minDate/maxDate and disable past days (seasonal calendars only). */
+  hideOutOfRangeDays?: boolean;
 }
 
 type PickerView = "days" | "months" | "years";
@@ -111,6 +113,7 @@ export function DualCalendarPicker({
   selectedDates,
   inline = false,
   occupiedDates,
+  hideOutOfRangeDays = false,
 }: DualCalendarPickerProps) {
   const occupiedSet = React.useMemo(() => new Set(occupiedDates ?? []), [occupiedDates]);
   const [open, setOpen] = React.useState(false);
@@ -572,7 +575,9 @@ export function DualCalendarPicker({
                   const gregStr = toGregorianStr(date);
                    const isSelected = selectedDates ? selectedDates.includes(gregStr) : value === gregStr;
                   const isToday = todayStr === gregStr;
-                  const isDisabled = (!!minDateStr && gregStr < minDateStr) || (!!maxDateStr && gregStr > maxDateStr);
+                   const isDisabled = (!!minDateStr && gregStr < minDateStr) || (!!maxDateStr && gregStr > maxDateStr);
+                  const isOutOfRange = (!!minDateStr && gregStr < minDateStr) || (!!maxDateStr && gregStr > maxDateStr);
+                  if (hideOutOfRangeDays && isOutOfRange) return <div key={gregStr} aria-hidden="true" data-calendar-blank={gregStr} />;
                    const highlights = getSeasonHighlights(gregStr);
                    const seasonLabel = seasonNames(highlights);
                   return (
@@ -580,7 +585,7 @@ export function DualCalendarPicker({
                       key={gregStr}
                       type="button"
                        data-calendar-day={gregStr}
-                        aria-label={`${dayAriaLabel(gregStr, highlights)}${selectedDates && isSelected ? " — مغلق" : ""}${occupiedSet.has(gregStr) ? " — يوجد حجز" : ""}`}
+                        aria-label={`${dayAriaLabel(gregStr, highlights)}${selectedDates && isSelected ? (hideOutOfRangeDays ? " — محدد" : " — مغلق") : ""}${occupiedSet.has(gregStr) ? " — يوجد حجز" : ""}`}
                         aria-pressed={selectedDates ? isSelected : undefined}
                        title={seasonLabel || undefined}
                       disabled={isDisabled}
@@ -596,13 +601,13 @@ export function DualCalendarPicker({
                       className={cn(
                         "pointer-events-auto relative flex flex-col items-center justify-center gap-[2px] w-full aspect-square rounded-lg transition-colors touch-manipulation",
                         isDisabled && "opacity-30 pointer-events-none",
-                        isSelected ? (selectedDates ? "bg-destructive/15 text-destructive ring-1 ring-inset ring-destructive/50" : "bg-primary text-primary-foreground")
+                        isSelected ? (selectedDates && !hideOutOfRangeDays ? "bg-destructive/15 text-destructive ring-1 ring-inset ring-destructive/50" : "bg-primary text-primary-foreground")
                           : isToday ? "ring-2 ring-primary/40 bg-primary/5 hover:bg-primary/10"
                           : "hover:bg-accent",
                       )}
                     >
                       <span className="text-[1.1rem] font-bold leading-none">{hijriDay.toLocaleString("ar-SA")}</span>
-                      <span className="text-[0.62rem] font-normal leading-none" style={{ color: isSelected && !selectedDates ? "rgba(255,255,255,0.6)" : selectedDates ? "#475569" : "#a1a1aa" }}>
+                      <span className="text-[0.62rem] font-normal leading-none" style={{ color: isSelected && (!selectedDates || hideOutOfRangeDays) ? "rgba(255,255,255,0.7)" : selectedDates ? "#475569" : "#a1a1aa" }}>
                         {selectedDates ? date.getDate().toLocaleString("ar-SA") : date.getDate()}
                       </span>
                       {occupiedSet.has(gregStr) && (
@@ -627,6 +632,8 @@ export function DualCalendarPicker({
                    const isSelected = selectedDates ? selectedDates.includes(gregStr) : value === gregStr;
                   const isToday = todayStr === gregStr;
                   const isDisabled = (!!minDateStr && gregStr < minDateStr) || (!!maxDateStr && gregStr > maxDateStr);
+                  const isOutOfRange = (!!minDateStr && gregStr < minDateStr) || (!!maxDateStr && gregStr > maxDateStr);
+                  if (hideOutOfRangeDays && isOutOfRange) return <div key={gregStr} aria-hidden="true" data-calendar-blank={gregStr} />;
                    const highlights = getSeasonHighlights(gregStr);
                    const seasonLabel = seasonNames(highlights);
                   let hijriDay = 0;
@@ -636,7 +643,7 @@ export function DualCalendarPicker({
                       key={gregStr}
                       type="button"
                        data-calendar-day={gregStr}
-                        aria-label={`${dayAriaLabel(gregStr, highlights)}${selectedDates && isSelected ? " — مغلق" : ""}${occupiedSet.has(gregStr) ? " — يوجد حجز" : ""}`}
+                        aria-label={`${dayAriaLabel(gregStr, highlights)}${selectedDates && isSelected ? (hideOutOfRangeDays ? " — محدد" : " — مغلق") : ""}${occupiedSet.has(gregStr) ? " — يوجد حجز" : ""}`}
                         aria-pressed={selectedDates ? isSelected : undefined}
                        title={seasonLabel || undefined}
                       disabled={isDisabled}
@@ -652,7 +659,7 @@ export function DualCalendarPicker({
                       className={cn(
                         "pointer-events-auto relative flex flex-col items-center justify-center gap-[2px] w-full aspect-square rounded-lg transition-colors touch-manipulation",
                         isDisabled && "opacity-30 pointer-events-none",
-                        isSelected ? (selectedDates ? "bg-destructive/15 text-destructive ring-1 ring-inset ring-destructive/50" : "bg-primary text-primary-foreground")
+                        isSelected ? (selectedDates && !hideOutOfRangeDays ? "bg-destructive/15 text-destructive ring-1 ring-inset ring-destructive/50" : "bg-primary text-primary-foreground")
                           : isToday ? "ring-2 ring-primary/40 bg-primary/5 hover:bg-primary/10"
                           : "hover:bg-accent",
                       )}
@@ -660,7 +667,7 @@ export function DualCalendarPicker({
                       {/* Gregorian day — large, bold */}
                       <span className="text-[1.1rem] font-bold leading-none">{day.toLocaleString("ar-SA")}</span>
                       {/* Hijri day — small, muted */}
-                      <span className="text-[0.62rem] font-normal leading-none" style={{ color: isSelected && !selectedDates ? "rgba(255,255,255,0.6)" : selectedDates ? "#475569" : "#a1a1aa" }}>
+                      <span className="text-[0.62rem] font-normal leading-none" style={{ color: isSelected && (!selectedDates || hideOutOfRangeDays) ? "rgba(255,255,255,0.7)" : selectedDates ? "#475569" : "#a1a1aa" }}>
                         {hijriDay > 0 ? hijriDay.toLocaleString("ar-SA") : ""}
                       </span>
                       {occupiedSet.has(gregStr) && (
@@ -713,7 +720,7 @@ export function DualCalendarPicker({
             </div>
           </>
         )}
-        {selectedDates && (
+        {selectedDates && !hideOutOfRangeDays && (
           <button type="button" onClick={() => setOpen(false)} className="mt-3 min-h-11 w-full rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground" data-testid="button-close-blocked-calendar">
             تم اختيار الأيام
           </button>

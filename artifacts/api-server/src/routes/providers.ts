@@ -42,7 +42,7 @@ const router = Router();
 router.use("/my/approved", providerCatalogRouter);
 const ALL_KINGDOM_COVERAGE = "جميع مناطق المملكة";
 
-async function activeInventoryOwnerIds(ownerIds: Array<string | null | undefined>) {
+export async function activeInventoryOwnerIds(ownerIds: Array<string | null | undefined>) {
   const owners = [...new Set(ownerIds.filter((id): id is string => !!id))];
   if (owners.length === 0) return new Set<string>();
   const applicationIds = owners

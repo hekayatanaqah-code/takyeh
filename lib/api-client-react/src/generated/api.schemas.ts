@@ -5,6 +5,61 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface MarketplaceSeason {
+  id: number;
+  nameAr: string;
+  startDate: string;
+  endDate: string;
+  color: string;
+  propertyCount: number;
+  serviceCount: number;
+}
+
+export interface MarketplaceSeasonDayPrice {
+  date: string;
+  price: number;
+  basePrice: number;
+}
+
+export type MarketplaceSeasonResultKind = typeof MarketplaceSeasonResultKind[keyof typeof MarketplaceSeasonResultKind];
+
+
+export const MarketplaceSeasonResultKind = {
+  property: 'property',
+  service: 'service',
+} as const;
+
+export interface MarketplaceSeasonResult {
+  id: number;
+  kind: MarketplaceSeasonResultKind;
+  name: string;
+  location: string;
+  /** @nullable */
+  imageUrl: string | null;
+  /** @nullable */
+  price: number | null;
+  priceDescription: string;
+  dayPrices: MarketplaceSeasonDayPrice[];
+  href: string;
+  whatsappNumber: string;
+}
+
+export type MarketplaceSeasonSearchPeriod = typeof MarketplaceSeasonSearchPeriod[keyof typeof MarketplaceSeasonSearchPeriod];
+
+
+export const MarketplaceSeasonSearchPeriod = {
+  morning: 'morning',
+  evening: 'evening',
+  full_day: 'full_day',
+} as const;
+
+export interface MarketplaceSeasonSearch {
+  season: MarketplaceSeason;
+  dates: string[];
+  period: MarketplaceSeasonSearchPeriod;
+  results: MarketplaceSeasonResult[];
+}
+
 export type ServiceProviderRegistrationInputPricingUnit = typeof ServiceProviderRegistrationInputPricingUnit[keyof typeof ServiceProviderRegistrationInputPricingUnit];
 
 
@@ -1962,6 +2017,25 @@ export interface AdminPhotographerProfileInput {
  * Opaque session token — `Bearer <sid>`.
  */
 export type AuthorizationSessionHeaderParameter = string;
+
+export type SearchMarketplaceSeasonParams = {
+/**
+ * Comma-separated unique ISO dates, at most sixty days, all inside this season and not in the past
+ * @minLength 10
+ * @maxLength 659
+ */
+dates: string;
+period: SearchMarketplaceSeasonPeriod;
+};
+
+export type SearchMarketplaceSeasonPeriod = typeof SearchMarketplaceSeasonPeriod[keyof typeof SearchMarketplaceSeasonPeriod];
+
+
+export const SearchMarketplaceSeasonPeriod = {
+  morning: 'morning',
+  evening: 'evening',
+  full_day: 'full_day',
+} as const;
 
 export type ResendAdminStaffInvitation200Invitation = typeof ResendAdminStaffInvitation200Invitation[keyof typeof ResendAdminStaffInvitation200Invitation];
 

@@ -24,6 +24,7 @@ const Services = lazyRoute("pages/Services", () => import("./pages/Services"));
 const ServiceDetail = lazyRoute("pages/ServiceDetail", () => import("./pages/ServiceDetail"));
 const AddServiceProvider = lazyRoute("pages/AddServiceProvider", () => import("./pages/AddServiceProvider"));
 const ProviderDetail = lazyRoute("pages/ProviderDetail", () => import("./pages/ProviderDetail"));
+const SeasonDetail = lazyRoute("pages/SeasonDetail", () => import("./pages/SeasonDetail"));
 const About = lazyRoute("pages/About", () => import("./pages/About"));
 const FAQ = lazyRoute("pages/FAQ", () => import("./pages/FAQ"));
 const Terms = lazyRoute("pages/Terms", () => import("./pages/Terms"));
@@ -133,6 +134,7 @@ function Router() {
       <Route path="/r/:token" component={RatePage} />
       <Route path="/contract/:bookingId" component={ContractPage} />
       <Route path="/service-contract/:appointmentId" component={ServiceContractPage} />
+      <Route path="/seasons/:id" component={SeasonDetail} />
       <Route path="/about" component={About} />
       <Route path="/faq" component={FAQ} />
       <Route path="/terms" component={Terms} />

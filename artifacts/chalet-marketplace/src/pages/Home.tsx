@@ -10,6 +10,7 @@ import { getRegionCities } from "@/lib/property-search-location";
 import { useGlobalSeasons } from "@/hooks/useGlobalSeasons";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { HomeSeasonsSection } from "@/components/seasons/HomeSeasonsSection";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -727,6 +728,8 @@ export default function Home() {
             </motion.div>
           </div>
         </section>
+
+        <HomeSeasonsSection />
 
         {/* Why choose us */}
         <section className="bg-secondary/50 py-20 px-4">

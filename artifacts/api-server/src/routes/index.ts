@@ -19,10 +19,12 @@ import photographyRouter from "./photography";
 import ownerServicesRouter from "./owner-services";
 import roleLoginRouter from "./role-login";
 import { publicPropertyQuotesRouter } from "./property-offers";
+import marketplaceSeasonsRouter from "./marketplace-seasons";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(marketplaceSeasonsRouter);
 router.use(publicPropertyQuotesRouter);
 router.use(authRouter);
 router.use(roleLoginRouter);

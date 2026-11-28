@@ -23,7 +23,7 @@ import {
 
 const router: IRouter = Router();
 
-async function activeInventoryOwnerIds(ownerIds: Array<string | null | undefined>) {
+export async function activeInventoryOwnerIds(ownerIds: Array<string | null | undefined>) {
   const owners = [...new Set(ownerIds.filter((id): id is string => !!id))];
   if (owners.length === 0) return new Set<string>();
   const applicationIds = owners
@@ -71,7 +71,7 @@ function fmtDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function isPausedNow(row: { pausedFrom?: string | null; pausedUntil?: string | null }, today = todayStr()) {
+export function isPausedNow(row: { pausedFrom?: string | null; pausedUntil?: string | null }, today = todayStr()) {
   if (!row.pausedFrom) return false;
   return row.pausedFrom <= today && (!row.pausedUntil || row.pausedUntil >= today);
 }
@@ -141,7 +141,7 @@ function isBufferCleaning(
 }
 
 /** True if the searched date+period is blocked by the buffer policy */
-function isBufferBlocked(
+export function isBufferBlocked(
   chalet: ChaletForBuffer,
   bookings: BookingForBuffer[],
   searchDate: string,

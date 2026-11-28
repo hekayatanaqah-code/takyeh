@@ -99,6 +99,34 @@ export async function quotePropertyPrice(submissionId: number, date: string, per
   return calculatePropertyPrice(chalet, await loadPricingData([submissionId]), date, period, durationDays);
 }
 
+/** Arbitrary selected season days, one batch load, using the existing booking-price policy. */
+export async function getSelectedDatePropertyQuotes(chalets: PricedChalet[], dates: string[], period: PropertyPeriod) {
+  const quotes = new Map<number, { price: number; basePrice: number; days: ReturnType<typeof bestPropertyOffer>[] }>();
+  const ids = [...new Set(chalets.flatMap(chalet => chalet.submissionId == null ? [] : [chalet.submissionId]))];
+  if (!ids.length) return quotes;
+  const data = await loadPricingData(ids);
+  for (const chalet of chalets) {
+    if (chalet.submissionId == null) continue;
+    const scoped = pricingForProperty(data, chalet.submissionId);
+    const days: ReturnType<typeof bestPropertyOffer>[] = [];
+    for (const day of dates) {
+      const dailyKey = period === "full_day" ? "fullday" : period;
+      const weekday = String(new Date(`${day}T12:00:00Z`).getUTCDay());
+      if (chalet.dailyPrices && chalet.dailyPrices[dailyKey]?.[weekday] == null) break;
+      try { days.push(...calculatePropertyPrice(chalet, scoped, day, period).days); }
+      catch (error) {
+        if (["لا يوجد سعر معتمد للفترة المحددة", "الفترة غير متاحة لهذا العقار"].includes((error as Error).message)) break;
+        throw error;
+      }
+    }
+    if (days.length === dates.length) quotes.set(chalet.id, {
+      price: money(days.reduce((sum, day) => sum + day.price, 0)),
+      basePrice: money(days.reduce((sum, day) => sum + day.basePrice, 0)), days,
+    });
+  }
+  return quotes;
+}
+
 /** Batch-load pricing once, rather than making a request/query set for every search card. */
 export async function getPropertySearchPrices(entries: Array<{ chalet: PricedChalet; date: string }>, period?: PropertyPeriod) {
   const prices = new Map<number, { date: string; period: PropertyPeriod; quote: ReturnType<typeof calculatePropertyPrice> }>();

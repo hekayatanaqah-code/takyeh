@@ -211,3 +211,31 @@ mtime_ms = 1794295586550
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:63c35d4f-3337-4802-b28d-643f3fb68a97/3c04ff0c-8c37-4e0a-88a6-b86d7b648f06/667037be-39d8-4143-8c41-9cd7b3130f20"
 storage_version_token = "1794295616709223"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "EBV14OZ8MZqaLu7u996uc"
+uri = "file://generated-artifacts/seasons-home-desktop.jpg"
+type = "image"
+title = "المواسم والأعياد — معاينة الكمبيوتر"
+description = "لقطة من واجهة Replit الفعلية ببيانات اختبار مؤقتة، أُزيلت بعد الفحص. لم تُنشر على الموقع الحي."
+logical_id = "ee6640f0-ad71-4f9b-a319-062299c0d857"
+content_hash = "sha256:34684e7107acf394e888592decafc7f9aaec7d10c23beb796818861532d32b9a"
+size = 77956
+mtime_ms = 1795904851315
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:63c35d4f-3337-4802-b28d-643f3fb68a97/ee6640f0-ad71-4f9b-a319-062299c0d857/c0781570-c45e-4700-ba98-a939305f30be"
+storage_version_token = "1795905019291842"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "6fx3iQBb_vS45dMy2ddBD"
+uri = "file://generated-artifacts/season-calendar-mobile.jpg"
+type = "image"
+title = "تقويم الموسم — معاينة الجوال"
+description = "تقويم محصور بأيام موسم تجريبي مع التبديل الهجري والميلادي. أُزيلت بيانات الاختبار بعد التحقق."
+logical_id = "d067ddd7-c088-42a7-a40a-46f1b9f7d03b"
+content_hash = "sha256:d68eae2407c4e6ad8512f7114032d0a1f6853853ff9dda4f8e1099b0d2cfe4a6"
+size = 30803
+mtime_ms = 1795904724527
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:63c35d4f-3337-4802-b28d-643f3fb68a97/d067ddd7-c088-42a7-a40a-46f1b9f7d03b/77ac9ad6-7bbe-4dac-9dfc-5ff5ae9fd5b7"
+storage_version_token = "1795905020628013"
+content_type = "image/jpeg"

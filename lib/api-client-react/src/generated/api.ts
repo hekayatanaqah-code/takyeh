@@ -102,6 +102,8 @@ import type {
   LoginPhotographerBody,
   LogoutPhotographer200,
   MarkOwnerNotificationScopeRead200,
+  MarketplaceSeason,
+  MarketplaceSeasonSearch,
   OwnerFreeAccessGrantInput,
   OwnerFreeAccessGrantResponse,
   OwnerLedgerTransaction,
@@ -176,6 +178,7 @@ import type {
   ReviewPhotographerBody,
   RoleLogin200,
   RoleLoginBody,
+  SearchMarketplaceSeasonParams,
   SelectLoginRole200,
   SelectLoginRoleBody,
   ServiceAppointmentPaymentInput,
@@ -236,6 +239,223 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetMarketplaceSeasonsUrl = () => {
+
+
+
+
+  return `/api/marketplace/seasons`
+}
+
+/**
+ * @summary Current and upcoming central seasons enabled by active approved inventory
+ */
+export const getMarketplaceSeasons = async ( options?: Parameters<typeof customFetch>[1]): Promise<MarketplaceSeason[]> => {
+
+  return customFetch<MarketplaceSeason[]>(getGetMarketplaceSeasonsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMarketplaceSeasonsQueryKey = () => {
+    return [
+    `/api/marketplace/seasons`
+    ] as const;
+    }
+
+
+export const getGetMarketplaceSeasonsQueryOptions = <TData = Awaited<ReturnType<typeof getMarketplaceSeasons>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketplaceSeasons>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMarketplaceSeasonsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMarketplaceSeasons>>> = ({ signal }) => getMarketplaceSeasons({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMarketplaceSeasons>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMarketplaceSeasonsQueryResult = NonNullable<Awaited<ReturnType<typeof getMarketplaceSeasons>>>
+export type GetMarketplaceSeasonsQueryError = ErrorType<unknown>
+
+
+export function useGetMarketplaceSeasons<TData = Awaited<ReturnType<typeof getMarketplaceSeasons>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketplaceSeasons>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMarketplaceSeasons>>,
+          TError,
+          Awaited<ReturnType<typeof getMarketplaceSeasons>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMarketplaceSeasons<TData = Awaited<ReturnType<typeof getMarketplaceSeasons>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketplaceSeasons>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMarketplaceSeasons>>,
+          TError,
+          Awaited<ReturnType<typeof getMarketplaceSeasons>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMarketplaceSeasons<TData = Awaited<ReturnType<typeof getMarketplaceSeasons>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketplaceSeasons>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Current and upcoming central seasons enabled by active approved inventory
+ */
+
+export function useGetMarketplaceSeasons<TData = Awaited<ReturnType<typeof getMarketplaceSeasons>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketplaceSeasons>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMarketplaceSeasonsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSearchMarketplaceSeasonUrl = (seasonId: number,
+    params: SearchMarketplaceSeasonParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/marketplace/seasons/${seasonId}/search?${stringifiedParams}` : `/api/marketplace/seasons/${seasonId}/search`
+}
+
+/**
+ * @summary Available enabled inventory for every selected day inside a central season
+ */
+export const searchMarketplaceSeason = async (seasonId: number,
+    params: SearchMarketplaceSeasonParams, options?: Parameters<typeof customFetch>[1]): Promise<MarketplaceSeasonSearch> => {
+
+  return customFetch<MarketplaceSeasonSearch>(getSearchMarketplaceSeasonUrl(seasonId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getSearchMarketplaceSeasonQueryKey = (seasonId: number,
+    params?: SearchMarketplaceSeasonParams,) => {
+    return [
+    `/api/marketplace/seasons/${seasonId}/search`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getSearchMarketplaceSeasonQueryOptions = <TData = Awaited<ReturnType<typeof searchMarketplaceSeason>>, TError = ErrorType<void>>(seasonId: number,
+    params: SearchMarketplaceSeasonParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchMarketplaceSeason>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchMarketplaceSeasonQueryKey(seasonId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchMarketplaceSeason>>> = ({ signal }) => searchMarketplaceSeason(seasonId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: seasonId !== null && seasonId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchMarketplaceSeason>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SearchMarketplaceSeasonQueryResult = NonNullable<Awaited<ReturnType<typeof searchMarketplaceSeason>>>
+export type SearchMarketplaceSeasonQueryError = ErrorType<void>
+
+
+export function useSearchMarketplaceSeason<TData = Awaited<ReturnType<typeof searchMarketplaceSeason>>, TError = ErrorType<void>>(
+ seasonId: number,
+    params: SearchMarketplaceSeasonParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchMarketplaceSeason>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchMarketplaceSeason>>,
+          TError,
+          Awaited<ReturnType<typeof searchMarketplaceSeason>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useSearchMarketplaceSeason<TData = Awaited<ReturnType<typeof searchMarketplaceSeason>>, TError = ErrorType<void>>(
+ seasonId: number,
+    params: SearchMarketplaceSeasonParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchMarketplaceSeason>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchMarketplaceSeason>>,
+          TError,
+          Awaited<ReturnType<typeof searchMarketplaceSeason>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useSearchMarketplaceSeason<TData = Awaited<ReturnType<typeof searchMarketplaceSeason>>, TError = ErrorType<void>>(
+ seasonId: number,
+    params: SearchMarketplaceSeasonParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchMarketplaceSeason>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Available enabled inventory for every selected day inside a central season
+ */
+
+export function useSearchMarketplaceSeason<TData = Awaited<ReturnType<typeof searchMarketplaceSeason>>, TError = ErrorType<void>>(
+ seasonId: number,
+    params: SearchMarketplaceSeasonParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchMarketplaceSeason>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSearchMarketplaceSeasonQueryOptions(seasonId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getResendAdminStaffInvitationUrl = (id: number,) => {
 

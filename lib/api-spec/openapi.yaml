@@ -21,6 +21,46 @@ tags:
   - name: admin
     description: Superadmin owner management operations
 paths:
+  /marketplace/seasons:
+    get:
+      operationId: getMarketplaceSeasons
+      summary: Current and upcoming central seasons enabled by active approved inventory
+      tags: [marketplace]
+      responses:
+        "200":
+          description: Eligible central seasons only
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/MarketplaceSeason" }
+  /marketplace/seasons/{seasonId}/search:
+    get:
+      operationId: searchMarketplaceSeason
+      summary: Available enabled inventory for every selected day inside a central season
+      tags: [marketplace]
+      parameters:
+        - in: path
+          name: seasonId
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - in: query
+          name: dates
+          required: true
+          description: Comma-separated unique ISO dates, at most sixty days, all inside this season and not in the past
+          schema: { type: string, minLength: 10, maxLength: 659 }
+        - in: query
+          name: period
+          required: true
+          schema: { type: string, enum: [morning, evening, full_day] }
+      responses:
+        "200":
+          description: Available inventory and current server-calculated prices
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketplaceSeasonSearch" }
+        "400": { description: Invalid or out-of-season dates }
+        "404": { description: Season no longer eligible }
   /admin/staff/{id}/invitation:
     post:
       operationId: resendAdminStaffInvitation
@@ -1961,6 +2001,50 @@ components:
       schema:
         type: string
   schemas:
+    MarketplaceSeason:
+      type: object
+      required: [id, nameAr, startDate, endDate, color, propertyCount, serviceCount]
+      properties:
+        id: { type: integer }
+        nameAr: { type: string }
+        startDate: { type: string }
+        endDate: { type: string }
+        color: { type: string }
+        propertyCount: { type: integer }
+        serviceCount: { type: integer }
+    MarketplaceSeasonDayPrice:
+      type: object
+      required: [date, price, basePrice]
+      properties:
+        date: { type: string }
+        price: { type: number }
+        basePrice: { type: number }
+    MarketplaceSeasonResult:
+      type: object
+      required: [id, kind, name, location, imageUrl, price, priceDescription, dayPrices, href, whatsappNumber]
+      properties:
+        id: { type: integer }
+        kind: { type: string, enum: [property, service] }
+        name: { type: string }
+        location: { type: string }
+        imageUrl: { type: [string, "null"] }
+        price: { type: [number, "null"] }
+        priceDescription: { type: string }
+        dayPrices:
+          type: array
+          items: { $ref: "#/components/schemas/MarketplaceSeasonDayPrice" }
+        href: { type: string }
+        whatsappNumber: { type: string }
+    MarketplaceSeasonSearch:
+      type: object
+      required: [season, dates, period, results]
+      properties:
+        season: { $ref: "#/components/schemas/MarketplaceSeason" }
+        dates: { type: array, items: { type: string } }
+        period: { type: string, enum: [morning, evening, full_day] }
+        results:
+          type: array
+          items: { $ref: "#/components/schemas/MarketplaceSeasonResult" }
     ServiceProviderRegistrationInput:
       type: object
       required: [businessName, category, serviceRegionId, serviceCityId, city, whatsappNumber, galleryPhotos, pricingUnit, dailyCapacity]

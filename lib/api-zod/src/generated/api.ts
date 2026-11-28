@@ -9,6 +9,72 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Current and upcoming central seasons enabled by active approved inventory
+ */
+export const GetMarketplaceSeasonsResponseItem = zod.object({
+  "id": zod.number().int(),
+  "nameAr": zod.string(),
+  "startDate": zod.string(),
+  "endDate": zod.string(),
+  "color": zod.string(),
+  "propertyCount": zod.number().int(),
+  "serviceCount": zod.number().int()
+})
+export const GetMarketplaceSeasonsResponse = zod.array(GetMarketplaceSeasonsResponseItem)
+
+
+/**
+ * @summary Available enabled inventory for every selected day inside a central season
+ */
+
+
+
+export const SearchMarketplaceSeasonParams = zod.object({
+  "seasonId": zod.coerce.number().int().min(1)
+})
+
+export const searchMarketplaceSeasonQueryDatesMin = 10;
+export const searchMarketplaceSeasonQueryDatesMax = 659;
+
+
+
+export const SearchMarketplaceSeasonQueryParams = zod.object({
+  "dates": zod.coerce.string().min(searchMarketplaceSeasonQueryDatesMin).max(searchMarketplaceSeasonQueryDatesMax).describe('Comma-separated unique ISO dates, at most sixty days, all inside this season and not in the past'),
+  "period": zod.enum(['morning', 'evening', 'full_day'])
+})
+
+export const SearchMarketplaceSeasonResponse = zod.object({
+  "season": zod.object({
+  "id": zod.number().int(),
+  "nameAr": zod.string(),
+  "startDate": zod.string(),
+  "endDate": zod.string(),
+  "color": zod.string(),
+  "propertyCount": zod.number().int(),
+  "serviceCount": zod.number().int()
+}),
+  "dates": zod.array(zod.string()),
+  "period": zod.enum(['morning', 'evening', 'full_day']),
+  "results": zod.array(zod.object({
+  "id": zod.number().int(),
+  "kind": zod.enum(['property', 'service']),
+  "name": zod.string(),
+  "location": zod.string(),
+  "imageUrl": zod.string().nullable(),
+  "price": zod.number().nullable(),
+  "priceDescription": zod.string(),
+  "dayPrices": zod.array(zod.object({
+  "date": zod.string(),
+  "price": zod.number(),
+  "basePrice": zod.number()
+})),
+  "href": zod.string(),
+  "whatsappNumber": zod.string()
+}))
+})
+
+
+/**
  * @summary Resend a one-use WhatsApp activation link for a pending administrative employee
  */
 
