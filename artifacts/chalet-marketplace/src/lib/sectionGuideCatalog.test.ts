@@ -3,7 +3,7 @@ import { test } from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
-import { SECTION_GUIDE_GROUPS, SERVICE_TAB_GUIDE_KEYS, sectionGuideKey, resolveGuideActivity, sectionGuidesFor } from "./sectionGuideCatalog";
+import { SECTION_GUIDE_GROUPS, SERVICE_TAB_GUIDE_KEYS, sectionGuideKey, resolveGuideActivity, sectionGuidesFor, guidePlayerSections } from "./sectionGuideCatalog";
 import { serviceDashboardTabs } from "./serviceDashboardTabs";
 import { SectionGuideCatalogView } from "../components/admin/SectionGuideCatalogView";
 
@@ -75,15 +75,16 @@ test("a selected service never falls back to property videos, even inside a mixe
   assert.deepEqual(sectionGuidesFor(videos, sectionGuideKey("revenues", "property")).map(row => row.id), [1]);
 });
 
-test("mixed consolidated finance exposes separate property and service guide buttons", () => {
+test("one mixed finance launcher retains distinct property and service groups", () => {
   assert.equal(resolveGuideActivity({ context: "both", financeType: "all" }), "both");
-  const source = readFileSync(new URL("../components/owner/SectionGuideButton.tsx", import.meta.url), "utf8");
-  assert.ok(source.includes('"شروحات العقارات"'));
-  assert.ok(source.includes('"شروحات الخدمات"'));
-  assert.ok(source.includes('sectionGuideKey(sectionKey, "property")'));
-  assert.ok(source.includes('sectionGuideKey(sectionKey, "service")'));
-  assert.ok(source.includes("key={key}"));
-  assert.ok(source.includes("sectionGuidesFor(guides, sectionKey)"));
+  const sections = guidePlayerSections("notifications", "both", "adminFinance", "شرح المالية");
+  assert.deepEqual(sections.map(section => section.key), [
+    "notifications", "adminFinance", "service_notifications", "service_adminFinance",
+  ]);
+  assert.ok(sections[0].label.includes("العقارات"));
+  assert.ok(sections[2].label.includes("الخدمات"));
+  assert.deepEqual(guidePlayerSections("notifications", "service").map(section => section.key), ["service_notifications"]);
+  assert.equal(guidePlayerSections("notifications", "property", "notifications").length, 1);
 });
 
 test("the admin view retains both independently keyed groups and financial subgroups", () => {

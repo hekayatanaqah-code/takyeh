@@ -40,6 +40,19 @@ export function sectionGuideKey(key: string, activity: GuideActivity): string {
   return activity === "service" && !key.startsWith("service_") ? `service_${key}` : key;
 }
 
+/** Distinct activity keys and overview videos, presented by one launcher. */
+export function guidePlayerSections(key: string, scope: GuideActivityScope, overviewKey?: string, overviewLabel = "شرح عام"): GuideSection[] {
+  const activities: GuideActivity[] = scope === "both" ? ["property", "service"] : [scope];
+  const sections = activities.flatMap(activity => {
+    const suffix = scope === "both" ? activity === "property" ? " — العقارات" : " — الخدمات" : "";
+    return [
+      { key: sectionGuideKey(key, activity), label: `شرح القسم${suffix}` },
+      ...(overviewKey && overviewKey !== key ? [{ key: sectionGuideKey(overviewKey, activity), label: `${overviewLabel}${suffix}` }] : []),
+    ];
+  });
+  return [...new Map(sections.map(section => [section.key, section])).values()];
+}
+
 const financeSections: GuideSection[] = [
   { key: "revenues", label: "الإيرادات" }, { key: "expenses", label: "المصروفات" },
   { key: "ledger", label: "سجل الحساب البنكي" }, { key: "reports", label: "التقارير المالية" },

@@ -49,7 +49,7 @@ test("a deleted and re-uploaded guide uses the new ID and URL, not the old playi
     const fresh = await client.fetchQuery(options);
     assert.equal(fresh.find(row => row.id === 1), undefined);
     assert.equal(fresh[0].video_url, "/video-2.mp4");
-    const source = readFileSync(new URL("../components/owner/SectionGuideButton.tsx", import.meta.url), "utf8");
+    const source = readFileSync(new URL("../components/owner/SectionGuideLauncher.tsx", import.meta.url), "utf8");
     assert.ok(source.includes("sectionVideos.find(video => video.id === activeVideoId)"));
   } finally { client.clear(); }
 });

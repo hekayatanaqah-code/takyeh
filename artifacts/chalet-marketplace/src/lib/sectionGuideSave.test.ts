@@ -81,7 +81,9 @@ test("guide actions share the navigation row instead of reserving a separate ful
   assert.ok(navigation.includes("{actions}"));
   assert.ok(!toolbar.includes("mb-4"));
   assert.ok(!toolbar.includes("flex w-full"));
-  assert.ok(toolbar.includes("<summary"));
+  assert.ok(!toolbar.includes("<summary"));
+  assert.ok(!toolbar.includes("<details"));
+  assert.equal((toolbar.match(/<SectionGuideButton /g) ?? []).length, 1);
   assert.equal((dashboard.match(/actions={<SectionGuideToolbar/g) ?? []).length, 2);
   assert.ok(service.includes("actions={<SectionGuideToolbar"));
 });
