@@ -118,11 +118,12 @@ export default function Home() {
   const { data: siteSettings = {} } = useQuery<Record<string, string>>({
     queryKey: ["siteSettings"],
     queryFn: async () => {
-      const r = await fetch(`${BASE}/api/page-content`, { credentials: "include" });
+      const r = await fetch(`${BASE}/api/page-content`, { credentials: "include", cache: "no-store" });
       if (!r.ok) return {};
       return r.json();
     },
     staleTime: 1000 * 60 * 5,
+    refetchInterval: 30_000,
   });
 
   const { data: regions = [], isError: regionsError, isLoading: regionsLoading } = useQuery<{ id: number; name: string }[]>({
@@ -729,7 +730,7 @@ export default function Home() {
           </div>
         </section>
 
-        <HomeSeasonsSection />
+        <HomeSeasonsSection settings={siteSettings} />
 
         {/* Why choose us */}
         <section className="bg-secondary/50 py-20 px-4">

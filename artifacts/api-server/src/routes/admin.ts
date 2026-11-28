@@ -357,6 +357,9 @@ const auditSafeSettingValueLimits: Record<string, number> = {
   hero_word_color: 20,
   hero_title: 250,
   hero_subtitle: 500,
+  home_seasons_badge: 120,
+  home_seasons_title: 250,
+  home_seasons_description: 500,
   feature_1: 250,
   feature_2: 250,
   feature_3: 250,
@@ -2275,6 +2278,10 @@ router.patch("/settings", requirePlatformSettingsAdmin, async (req, res) => {
   }
   if (["legal_entity_name_ar", "legal_entity_name_en"].some(key => (body.data[key]?.length ?? 0) > 250)) {
     return res.status(400).json({ error: "يجب ألا يتجاوز الاسم القانوني ٢٥٠ حرفاً." });
+  }
+  if (["home_seasons_badge", "home_seasons_title", "home_seasons_description"]
+    .some(key => (body.data[key]?.length ?? 0) > auditSafeSettingValueLimits[key])) {
+    return res.status(400).json({ error: "نصوص المواسم تتجاوز الحد المسموح: الشارة ١٢٠ حرفاً، والعنوان ٢٥٠ حرفاً، والوصف ٥٠٠ حرف." });
   }
   if ("photography_enabled" in body.data) {
     // Older clients echo the full GET response, including this read-only flag.

@@ -66,6 +66,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { HOME_SEASON_CONTENT_FIELDS, HOME_SEASON_DEFAULTS, resolveHomeSeasonContent } from "@/lib/home-season-content";
 import { ChaletDiamondContent } from "@/components/chalet/ChaletDiamondContent";
 import { Toggle } from "@radix-ui/react-toggle";
 import { match } from "assert";
@@ -387,6 +388,38 @@ function SettingsTab() {
           
         </div>
       </div>
+
+      <section className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden" aria-labelledby="home-seasons-settings-title">
+        <div className="px-6 py-4 border-b border-slate-700">
+          <h3 id="home-seasons-settings-title" className="text-slate-100 font-bold text-lg">نصوص قسم المواسم والأعياد</h3>
+          <p className="mt-1 text-xs text-slate-400">تظهر في الصفحة الرئيسية عند وجود مواسم مؤهلة. اترك أي حقل فارغاً لاستخدام نصه الافتراضي.</p>
+        </div>
+        <div className="p-6 space-y-5" dir="rtl">
+          {HOME_SEASON_CONTENT_FIELDS.map(field => (
+            <div key={field.key} className="space-y-1.5">
+              <label htmlFor={field.key} className="block text-sm font-semibold text-slate-200">{field.label}</label>
+              {field.key === "home_seasons_description" ? (
+                <Textarea id={field.key} data-testid={`input-${field.key}`} value={form[field.key] ?? ""}
+                  onChange={e => setForm(current => ({ ...current, [field.key]: e.target.value }))}
+                  maxLength={field.maxLength} placeholder={HOME_SEASON_DEFAULTS[field.key]} rows={3}
+                  className="bg-slate-900 border-slate-600 text-white placeholder:text-slate-400" dir="rtl" />
+              ) : (
+                <Input id={field.key} data-testid={`input-${field.key}`} value={form[field.key] ?? ""}
+                  onChange={e => setForm(current => ({ ...current, [field.key]: e.target.value }))}
+                  maxLength={field.maxLength} placeholder={HOME_SEASON_DEFAULTS[field.key]}
+                  className="bg-slate-900 border-slate-600 text-white placeholder:text-slate-400" dir="rtl" />
+              )}
+            </div>
+          ))}
+          <div className="rounded-xl border border-slate-600 bg-slate-900 p-4 space-y-2 text-right" data-testid="preview-home-season-content">
+            <p className="text-xs text-slate-400">معاينة النصوص</p>
+            <p className="text-sm font-semibold text-amber-400">{resolveHomeSeasonContent(form).badge}</p>
+            <h4 className="text-xl font-bold text-white">{resolveHomeSeasonContent(form).title}</h4>
+            <p className="whitespace-pre-line text-sm leading-relaxed text-slate-300">{resolveHomeSeasonContent(form).description}</p>
+          </div>
+          <SaveBtn label="حفظ نصوص المواسم والأعياد" />
+        </div>
+      </section>
 
       {/* ══ 2. Features List ══ */}
       <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">

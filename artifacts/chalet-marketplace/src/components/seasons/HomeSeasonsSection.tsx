@@ -4,9 +4,11 @@ import { motion } from "framer-motion";
 import { ArrowLeft, Building2, CalendarRange, Wrench } from "lucide-react";
 import { useGetMarketplaceSeasons } from "@workspace/api-client-react";
 import { arNum, dualRange } from "@/lib/season-selection";
+import { resolveHomeSeasonContent } from "@/lib/home-season-content";
 
 /** Official central seasons on Home. Renders nothing at all when no eligible season exists. */
-export function HomeSeasonsSection() {
+export function HomeSeasonsSection({ settings = {} }: { settings?: Record<string, unknown> }) {
+  const content = resolveHomeSeasonContent(settings);
   const { data: seasons, isLoading, isError } = useGetMarketplaceSeasons({ query: { staleTime: 0, refetchInterval: 60_000, refetchOnWindowFocus: true } });
   const list = (seasons ?? []).filter((s) => s.propertyCount + s.serviceCount > 0);
   const hasSeasons = !isLoading && !isError && list.length > 0;
@@ -21,13 +23,11 @@ export function HomeSeasonsSection() {
   return (
     <section id="home-seasons" className="scroll-mt-20 py-16 md:py-20 px-4" dir="rtl" data-testid="section-home-seasons" aria-labelledby="home-seasons-title">
       <div className="container mx-auto">
-        <div className="mb-8 flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
-          <div>
-            <p className="text-sm font-bold text-primary">المواسم والأعياد</p>
-            <h2 id="home-seasons-title" className="mt-1 text-3xl md:text-4xl font-extrabold text-foreground">خطّط لموسمك قبل أن يزدحم</h2>
-          </div>
-          <p className="max-w-md text-sm text-muted-foreground">اختر الموسم، ثم حدّد أيامك من داخله لتظهر لك الأماكن والخدمات المتاحة بأسعار ملاكها.</p>
-        </div>
+        <header className="mb-8 space-y-2 text-right">
+          <p className="text-sm font-bold text-primary">{content.badge}</p>
+          <h2 id="home-seasons-title" className="text-3xl md:text-4xl font-extrabold text-foreground">{content.title}</h2>
+          <p className="max-w-3xl whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{content.description}</p>
+        </header>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((season, i) => {
