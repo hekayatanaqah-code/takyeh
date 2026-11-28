@@ -103,3 +103,4 @@
 - [MariaDB Hostinger migration](mariadb-hostinger-boundaries.md) — target MariaDB 10.11; seed settings/admin only; successful SQL import does not prove runtime or lock compatibility.
 - [Cloud runtime boundaries](cloud-runtime-boundaries.md) — root startup now targets generic Node.js on Render; moving hosts does not authorize database conversion or data repair.
 - [Confirmed media deletion](media-deletion-boundaries.md) — confirm removals, unlink only after saving and checking every attachment reference; never sweep unrelated files.
+- [Durable execution metadata](durable-execution-boundaries.md) — use a small impure function for UUIDs/live time when the durable runtime restricts them; keep tool callbacks outside.
