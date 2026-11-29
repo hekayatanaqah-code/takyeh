@@ -15,4 +15,14 @@ export type SearchMarketplaceSeasonParams = {
  */
 dates: string;
 period: SearchMarketplaceSeasonPeriod;
+/**
+ * @minLength 1
+ * @maxLength 150
+ */
+region: string;
+/**
+ * @minLength 1
+ * @maxLength 150
+ */
+city: string;
 };

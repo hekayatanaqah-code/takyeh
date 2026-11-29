@@ -126,7 +126,8 @@ export function DualCalendarPicker({
 
   /* ── Hijri navigation state — init on value, then current month (NOT minDate) ── */
   const _initH = React.useMemo(() => {
-    if (value) { try { return toHijriComponents(new Date(value + "T12:00:00")); } catch { /* */ } }
+    const anchor = value || (inline ? openingDate || initialDate : "");
+    if (anchor) { try { return toHijriComponents(new Date(anchor + "T12:00:00")); } catch { /* */ } }
     return toHijriComponents(new Date());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -135,7 +136,8 @@ export function DualCalendarPicker({
 
   /* ── Gregorian navigation state — init on value, then current month ── */
   const _initG = React.useMemo(() => {
-    const d = value ? new Date(value + "T12:00:00") : new Date();
+    const anchor = value || (inline ? openingDate || initialDate : "");
+    const d = anchor ? new Date(anchor + "T12:00:00") : new Date();
     return { year: d.getFullYear(), month: d.getMonth() };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

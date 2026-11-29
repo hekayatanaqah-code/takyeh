@@ -18,7 +18,11 @@ export const GetMarketplaceSeasonsResponseItem = zod.object({
   "endDate": zod.string(),
   "color": zod.string(),
   "propertyCount": zod.number().int(),
-  "serviceCount": zod.number().int()
+  "serviceCount": zod.number().int(),
+  "locations": zod.array(zod.object({
+  "region": zod.string(),
+  "city": zod.string()
+}))
 })
 export const GetMarketplaceSeasonsResponse = zod.array(GetMarketplaceSeasonsResponseItem)
 
@@ -36,11 +40,17 @@ export const SearchMarketplaceSeasonParams = zod.object({
 export const searchMarketplaceSeasonQueryDatesMin = 10;
 export const searchMarketplaceSeasonQueryDatesMax = 659;
 
+export const searchMarketplaceSeasonQueryRegionMax = 150;
+
+export const searchMarketplaceSeasonQueryCityMax = 150;
+
 
 
 export const SearchMarketplaceSeasonQueryParams = zod.object({
   "dates": zod.coerce.string().min(searchMarketplaceSeasonQueryDatesMin).max(searchMarketplaceSeasonQueryDatesMax).describe('Comma-separated unique ISO dates, at most sixty days, all inside this season and not in the past'),
-  "period": zod.enum(['morning', 'evening', 'full_day'])
+  "period": zod.enum(['morning', 'evening', 'full_day']),
+  "region": zod.coerce.string().min(1).max(searchMarketplaceSeasonQueryRegionMax),
+  "city": zod.coerce.string().min(1).max(searchMarketplaceSeasonQueryCityMax)
 })
 
 export const SearchMarketplaceSeasonResponse = zod.object({
@@ -51,7 +61,11 @@ export const SearchMarketplaceSeasonResponse = zod.object({
   "endDate": zod.string(),
   "color": zod.string(),
   "propertyCount": zod.number().int(),
-  "serviceCount": zod.number().int()
+  "serviceCount": zod.number().int(),
+  "locations": zod.array(zod.object({
+  "region": zod.string(),
+  "city": zod.string()
+}))
 }),
   "dates": zod.array(zod.string()),
   "period": zod.enum(['morning', 'evening', 'full_day']),

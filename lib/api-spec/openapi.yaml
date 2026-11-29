@@ -53,6 +53,14 @@ paths:
           name: period
           required: true
           schema: { type: string, enum: [morning, evening, full_day] }
+        - in: query
+          name: region
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 150 }
+        - in: query
+          name: city
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 150 }
       responses:
         "200":
           description: Available inventory and current server-calculated prices
@@ -2003,7 +2011,7 @@ components:
   schemas:
     MarketplaceSeason:
       type: object
-      required: [id, nameAr, startDate, endDate, color, propertyCount, serviceCount]
+      required: [id, nameAr, startDate, endDate, color, propertyCount, serviceCount, locations]
       properties:
         id: { type: integer }
         nameAr: { type: string }
@@ -2012,6 +2020,15 @@ components:
         color: { type: string }
         propertyCount: { type: integer }
         serviceCount: { type: integer }
+        locations:
+          type: array
+          items: { $ref: "#/components/schemas/MarketplaceSeasonLocation" }
+    MarketplaceSeasonLocation:
+      type: object
+      required: [region, city]
+      properties:
+        region: { type: string }
+        city: { type: string }
     MarketplaceSeasonDayPrice:
       type: object
       required: [date, price, basePrice]

@@ -16,6 +16,18 @@ test("rejects past, out of season and over limit", () => {
   assert.deepEqual(toggleSeasonDate(["2030-03-04"], "2030-03-05", { ...b, limit: 1 }), ["2030-03-04"]);
   assert.deepEqual(toggleSeasonDate([], "2030-02-30", { min: "2030-02-01", max: "2030-03-31", today: "2030-02-01" }), []);
 });
+test("single selection replaces the previous day, toggles off, and keeps valid selection on invalid clicks", () => {
+  const bounds = { min: "2030-03-04", max: "2030-03-10", today: "2030-03-04", selectionMode: "single" as const };
+  assert.deepEqual(toggleSeasonDate([], "2030-03-04", bounds), ["2030-03-04"]);
+  assert.deepEqual(toggleSeasonDate(["2030-03-04"], "2030-03-05", bounds), ["2030-03-05"]);
+  assert.deepEqual(toggleSeasonDate(["2030-03-05"], "2030-03-05", bounds), []);
+  assert.deepEqual(toggleSeasonDate(["2030-03-05"], "2030-03-11", bounds), ["2030-03-05"]);
+});
+test("multiple selection explicitly adds and removes non-contiguous days", () => {
+  const bounds = { min: "2030-03-04", max: "2030-03-10", today: "2030-03-04", selectionMode: "multiple" as const };
+  assert.deepEqual(toggleSeasonDate(["2030-03-04"], "2030-03-07", bounds), ["2030-03-04", "2030-03-07"]);
+  assert.deepEqual(toggleSeasonDate(["2030-03-04", "2030-03-07"], "2030-03-04", bounds), ["2030-03-07"]);
+});
 test("guest and server use the Saudi day boundary", () => {
   assert.equal(seasonToday(new Date("2030-03-03T21:00:00Z")), "2030-03-04");
   assert.equal(seasonToday(new Date("2030-03-03T20:59:59Z")), "2030-03-03");

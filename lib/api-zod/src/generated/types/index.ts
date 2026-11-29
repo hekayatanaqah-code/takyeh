@@ -113,6 +113,7 @@ export * from './loginPhotographerBody';
 export * from './logoutPhotographer200';
 export * from './marketplaceSeason';
 export * from './marketplaceSeasonDayPrice';
+export * from './marketplaceSeasonLocation';
 export * from './marketplaceSeasonResult';
 export * from './marketplaceSeasonResultKind';
 export * from './marketplaceSeasonSearch';

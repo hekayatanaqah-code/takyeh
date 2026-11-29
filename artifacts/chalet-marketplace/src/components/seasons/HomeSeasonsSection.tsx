@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
-import { ArrowLeft, Building2, CalendarRange, Wrench } from "lucide-react";
+import { ArrowLeft, CalendarRange } from "lucide-react";
 import { useGetMarketplaceSeasons } from "@workspace/api-client-react";
-import { arNum, dualRange } from "@/lib/season-selection";
+import { dualRange } from "@/lib/season-selection";
 import { resolveHomeSeasonContent } from "@/lib/home-season-content";
 
 /** Official central seasons on Home. Renders nothing at all when no eligible season exists. */
@@ -55,19 +55,7 @@ export function HomeSeasonsSection({ settings = {} }: { settings?: Record<string
                       <p className="text-xs text-muted-foreground mt-0.5">{range.gregorian}</p>
                     </div>
                   </div>
-                  <div className="mt-5 flex items-center justify-between gap-2 pt-4 border-t border-border/70">
-                    <div className="flex flex-wrap gap-2 text-xs font-semibold">
-                      {season.propertyCount > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground">
-                          <Building2 className="h-3.5 w-3.5" />{arNum(season.propertyCount)} مكان
-                        </span>
-                      )}
-                      {season.serviceCount > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground">
-                          <Wrench className="h-3.5 w-3.5" />{arNum(season.serviceCount)} خدمة
-                        </span>
-                      )}
-                    </div>
+                  <div className="mt-5 flex items-center gap-2 pt-4 border-t border-border/70">
                     <span className="inline-flex items-center gap-1 text-sm font-bold text-primary">
                       اختر أيامك
                       <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-1" />

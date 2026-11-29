@@ -5,6 +5,7 @@ import {
   serviceProviderSubmissionsTable, serviceProvidersTable, serviceSeasonsTable,
   chaletAvailabilityTable, ownerBookingsTable, serviceAppointmentsTable, serviceBlockedDatesTable,
   providerCatalogItemsTable, providerOffersTable,
+  regionsCatalogTable, citiesCatalogTable, serviceRegionsCatalogTable, serviceCitiesCatalogTable,
 } from "@workspace/db";
 import {
   GetMarketplaceSeasonsResponse, SearchMarketplaceSeasonQueryParams, SearchMarketplaceSeasonResponse,
@@ -12,6 +13,7 @@ import {
 import { activeInventoryOwnerIds as activePropertyOwners, isPausedNow, isBufferBlocked } from "./chalets";
 import { activeInventoryOwnerIds as activeServiceOwners } from "./providers";
 import { currentCatalogDay, publicCatalogItem } from "../lib/provider-catalog";
+import { matchesSeasonLocation, resolveSeasonLocation, uniqueSeasonLocations } from "../lib/season-locations";
 import { getSelectedDatePropertyQuotes } from "../lib/property-offer-pricing";
 import { dateOverlapsBooking, isPreviewSeasonFixtureOwner, isSeasonDate, propertyDateBlocked, propertyPeriodConflicts, selectedSeasonDates, serviceDayAvailable } from "../lib/marketplace-season-rules";
 
@@ -40,17 +42,31 @@ export async function marketplaceSeasonInventory(today = currentCatalogDay()) {
     activePropertyOwners(propertyRegistrations.map(row => row.property.ownerId)),
     activeServiceOwners(serviceRegistrations.map(row => row.provider.ownerId)),
   ]);
+  const [regions, cities, serviceRegions, serviceCities] = await Promise.all([
+    db.select().from(regionsCatalogTable).where(eq(regionsCatalogTable.isActive, true)),
+    db.select().from(citiesCatalogTable).where(eq(citiesCatalogTable.isActive, true)),
+    db.select().from(serviceRegionsCatalogTable).where(eq(serviceRegionsCatalogTable.isActive, true)),
+    db.select().from(serviceCitiesCatalogTable).where(eq(serviceCitiesCatalogTable.isActive, true)),
+  ]);
   const properties = propertyRegistrations.filter(row => !!row.property.ownerId
     && !isPreviewSeasonFixtureOwner(row.property.ownerId)
-    && propertyOwners.has(row.property.ownerId) && !isPausedNow(row.property, today));
+    && propertyOwners.has(row.property.ownerId) && !isPausedNow(row.property, today))
+    .map(row => ({ ...row, location: resolveSeasonLocation({ region: row.property.region, city: row.property.location }, regions, cities) }));
   const services = serviceRegistrations.filter(row => row.registration.globalSeasonId != null
     && !isPreviewSeasonFixtureOwner(row.provider.ownerId)
-    && !!row.provider.ownerId && serviceOwners.has(row.provider.ownerId));
+    && !!row.provider.ownerId && serviceOwners.has(row.provider.ownerId))
+    .map(row => ({ ...row, location: resolveSeasonLocation({
+      city: row.provider.city, regionId: row.provider.serviceRegionId, cityId: row.provider.serviceCityId,
+    }, serviceRegions, serviceCities) }));
   const catalog = seasons.filter(season => isSeasonDate(season.startDate) && isSeasonDate(season.endDate)
     && season.startDate <= season.endDate).map(season => ({
       id: season.id, nameAr: season.nameAr, startDate: season.startDate, endDate: season.endDate, color: season.color,
       propertyCount: new Set(properties.filter(row => row.seasonId === season.id).map(row => row.property.id)).size,
       serviceCount: new Set(services.filter(row => row.registration.globalSeasonId === season.id).map(row => row.provider.id)).size,
+      locations: uniqueSeasonLocations([
+        ...properties.filter(row => row.seasonId === season.id).map(row => row.location),
+        ...services.filter(row => row.registration.globalSeasonId === season.id).map(row => row.location),
+      ]),
     })).filter(season => season.propertyCount + season.serviceCount > 0);
   return { catalog, properties, services };
 }
@@ -68,20 +84,26 @@ router.get("/marketplace/seasons", async (req, res) => {
 router.get("/marketplace/seasons/:seasonId/search", async (req, res) => {
   const id = Number(req.params.seasonId);
   const query = SearchMarketplaceSeasonQueryParams.safeParse(req.query);
-  if (!Number.isSafeInteger(id) || id <= 0 || !query.success) {
-    res.status(400).json({ error: "تحقق من الموسم والتواريخ والفترة" }); return;
+  if (!Number.isSafeInteger(id) || id <= 0 || !query.success
+    || typeof req.query.region !== "string" || !req.query.region.trim()
+    || typeof req.query.city !== "string" || !req.query.city.trim()) {
+    res.status(400).json({ error: "اختر المنطقة والمدينة والتواريخ والفترة بشكل صحيح" }); return;
   }
   try {
     const today = currentCatalogDay();
     const inventory = await marketplaceSeasonInventory(today);
     const season = inventory.catalog.find(row => row.id === id);
     if (!season) { res.status(404).json({ error: "هذا الموسم غير متاح حالياً للحجز المبكر" }); return; }
+    const region = query.data.region.trim(), city = query.data.city.trim();
+    if (!season.locations.some(location => matchesSeasonLocation(location, region, city))) {
+      res.status(400).json({ error: "اختر منطقة ومدينة مترابطتين تتوفر بهما أماكن أو خدمات مفعّلة لهذا الموسم" }); return;
+    }
     let dates: string[];
     try { dates = selectedSeasonDates(query.data.dates, season, today); }
     catch (error) { res.status(400).json({ error: (error as Error).message }); return; }
     const period = query.data.period;
-    const properties = inventory.properties.filter(row => row.seasonId === id).map(row => row.property);
-    const services = inventory.services.filter(row => row.registration.globalSeasonId === id);
+    const properties = inventory.properties.filter(row => row.seasonId === id && matchesSeasonLocation(row.location, region, city)).map(row => row.property);
+    const services = inventory.services.filter(row => row.registration.globalSeasonId === id && matchesSeasonLocation(row.location, region, city));
     const propertyIds = properties.map(row => row.id);
     const submissionIds = properties.flatMap(row => row.submissionId == null ? [] : [row.submissionId]);
     const providerIds = services.map(row => row.provider.id);

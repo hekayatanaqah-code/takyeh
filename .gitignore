@@ -51,6 +51,7 @@ Thumbs.db
 # Replit
 .cache/
 /generated-artifacts/
+/artifacts/chalet-marketplace/qa-preview/
 .local/
 .pythonlibs/
 __pycache__/

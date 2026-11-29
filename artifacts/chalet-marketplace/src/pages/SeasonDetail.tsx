@@ -151,19 +151,32 @@ export default function SeasonDetail() {
   const [period, setPeriod] = useState<SeasonPeriod>("full_day");
   const [mode, setMode] = useState<"hijri" | "gregorian">("hijri");
   const [limitHit, setLimitHit] = useState(false);
+  const [selectionMode, setSelectionMode] = useState<"single" | "multiple">("single");
+  const [region, setRegion] = useState("");
+  const [city, setCity] = useState("");
+  const locations = season?.locations ?? [];
+  const regions = [...new Set(locations.map(location => location.region))];
+  const cities = locations.filter(location => location.region === region).map(location => location.city);
+  const validLocation = locations.some(location => location.region === region && location.city === city);
+  const searchReady = !!season && validLocation && dates.length > 0;
 
   const start = season?.startDate.slice(0, 10) ?? "";
   const end = season?.endDate.slice(0, 10) ?? "";
   const initialDate = start && start < today ? today : start;
 
-  useEffect(() => { setDates([]); setLimitHit(false); }, [seasonId]);
+  useEffect(() => { setDates([]); setLimitHit(false); setRegion(""); setCity(""); setSelectionMode("single"); }, [seasonId]);
+  useEffect(() => {
+    if (!season) return;
+    if (region && !season.locations.some(location => location.region === region)) { setRegion(""); setCity(""); }
+    else if (city && !validLocation) setCity("");
+  }, [season, region, city, validLocation]);
   useEffect(() => {
     if (start && end) setDates(current => current.filter(date => date >= start && date <= end && date >= today));
   }, [start, end, today]);
 
-  const searchParams = useMemo(() => ({ dates: dates.join(","), period }), [dates, period]);
+  const searchParams = useMemo(() => ({ dates: dates.join(","), period, region, city }), [dates, period, region, city]);
   const search = useSearchMarketplaceSeason(seasonId, searchParams, {
-    query: { enabled: !!season && dates.length > 0, queryKey: getSearchMarketplaceSeasonQueryKey(seasonId, searchParams), retry: false, staleTime: 0, refetchInterval: 30_000, refetchOnWindowFocus: true },
+    query: { enabled: searchReady, queryKey: getSearchMarketplaceSeasonQueryKey(seasonId, searchParams), retry: false, staleTime: 0, refetchInterval: 30_000, refetchOnWindowFocus: true },
   });
 
   const results = search.data?.results ?? [];
@@ -173,7 +186,7 @@ export default function SeasonDetail() {
   const onToggle = (date: string) => {
     if (!season) return;
     setDates((cur) => {
-      const next = toggleSeasonDate(cur, date, { min: start, max: end, today });
+      const next = toggleSeasonDate(cur, date, { min: start, max: end, today, selectionMode });
       setLimitHit(next === cur && !cur.includes(date) && cur.length >= SEASON_MAX_DATES);
       return next;
     });
@@ -219,9 +232,43 @@ export default function SeasonDetail() {
 
               <div className="grid gap-6 lg:grid-cols-[22rem_1fr] lg:items-start">
                 <aside className="space-y-4 lg:sticky lg:top-6">
+                  <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+                    <h2 className="text-sm font-bold">١. اختر المنطقة ثم المدينة</h2>
+                    <div>
+                      <label htmlFor="season-region" className="mb-1 block text-sm font-semibold">المنطقة <span className="text-muted-foreground">(مطلوب)</span></label>
+                      <select id="season-region" value={region} required onChange={event => { setRegion(event.target.value); setCity(""); }}
+                        className="min-h-11 w-full rounded-xl border border-border bg-background px-3 text-sm" data-testid="select-season-region">
+                        <option value="">اختر المنطقة</option>
+                        {regions.map(name => <option key={name} value={name}>{name}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="season-city" className="mb-1 block text-sm font-semibold">المدينة <span className="text-muted-foreground">(مطلوب)</span></label>
+                      <select id="season-city" value={city} required disabled={!region} onChange={event => setCity(event.target.value)}
+                        className="min-h-11 w-full rounded-xl border border-border bg-background px-3 text-sm disabled:opacity-50" data-testid="select-season-city">
+                        <option value="">{region ? "اختر المدينة" : "اختر المنطقة أولاً"}</option>
+                        {cities.map(name => <option key={name} value={name}>{name}</option>)}
+                      </select>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">{locations.length
+                      ? "تظهر فقط مواقع الأماكن والخدمات المفعّلة لهذا الموسم."
+                      : "لا تتوفر حالياً مواقع معتمدة للأماكن والخدمات المشاركة في هذا الموسم."}</p>
+                  </div>
                   <div>
-                    <h2 className="mb-2 text-sm font-bold text-foreground">١. اختر يومًا أو أكثر من أيام الموسم</h2>
+                    <h2 className="mb-2 text-sm font-bold text-foreground">٢. اختر أيامك من تقويم الموسم</h2>
+                    <div role="radiogroup" aria-label="طريقة اختيار الأيام" className="mb-2 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+                      {(["single", "multiple"] as const).map(value => (
+                        <button type="button" role="radio" aria-checked={selectionMode === value} key={value}
+                          onClick={() => { setSelectionMode(value); setLimitHit(false); if (value === "single") setDates(current => current.slice(0, 1)); }}
+                          className={`min-h-10 rounded-lg px-2 text-xs font-bold ${selectionMode === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"}`}
+                          data-testid={`button-selection-${value}`}>{value === "single" ? "يوم واحد" : "تحديد أكثر من يوم"}</button>
+                      ))}
+                    </div>
+                    <p className="mb-3 text-xs leading-relaxed text-muted-foreground">{selectionMode === "single"
+                      ? "اختر يوماً واحداً. الضغط على يوم آخر يستبدل الاختيار، وعلى اليوم نفسه يلغي تحديده."
+                      : "اضغط على الأيام المطلوبة لإضافتها، واضغط على أي يوم محدد لإلغائه. يمكن اختيار أيام غير متصلة."}</p>
                     <DualCalendarPicker
+                      key={`${season.id}:${start}`}
                       inline
                       hideOutOfRangeDays
                       value=""
@@ -229,7 +276,7 @@ export default function SeasonDetail() {
                       onChange={onToggle}
                       minDate={initialDate}
                       maxDate={end}
-                      initialDate={initialDate}
+                      initialDate={start}
                       mode={mode}
                       onModeChange={setMode}
                       label={`أيام ${season.nameAr}`}
@@ -238,7 +285,7 @@ export default function SeasonDetail() {
                   </div>
 
                   <div>
-                    <h2 className="mb-2 text-sm font-bold text-foreground">٢. فترة المكان</h2>
+                    <h2 className="mb-2 text-sm font-bold text-foreground">٣. فترة المكان</h2>
                     <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1" role="radiogroup" aria-label="فترة المكان">
                       {PERIODS.map((p) => (
                         <button key={p} type="button" role="radio" aria-checked={period === p} onClick={() => setPeriod(p)}
@@ -273,10 +320,10 @@ export default function SeasonDetail() {
                 </aside>
 
                 <section aria-live="polite" aria-label="نتائج الموسم">
-                  {dates.length === 0 ? (
+                  {!searchReady ? (
                     <div className="rounded-2xl border border-dashed border-border bg-card/60 p-10 text-center" data-testid="state-pick-dates">
-                      <p className="text-lg font-extrabold">ابدأ باختيار أيامك</p>
-                      <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">سنعرض فقط الأماكن والخدمات المتاحة في جميع الأيام التي تختارها، مع أسعار كل مالك لكل يوم.</p>
+                      <p className="text-lg font-extrabold">{!region ? "ابدأ باختيار المنطقة" : !city ? "اختر المدينة التابعة للمنطقة" : "اختر يوم الحجز أو الأيام المطلوبة"}</p>
+                      <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">حدّد المنطقة والمدينة ويوماً واحداً على الأقل لتظهر الأماكن والخدمات المشاركة والمتاحة في جميع أيامك، بأسعار الموسم.</p>
                     </div>
                   ) : search.isLoading ? (
                     <ResultsSkeleton />

@@ -9,6 +9,7 @@ import {
   serviceProviderSubmissionsTable, serviceProvidersTable, serviceSeasonsTable, ownerSubscriptionsTable,
   ownerBookingsTable, chaletAvailabilityTable, serviceAppointmentsTable, serviceBlockedDatesTable,
   chaletSeasonsTable, propertyOffersTable, providerCatalogItemsTable, providerOffersTable,
+  regionsCatalogTable, citiesCatalogTable, serviceRegionsCatalogTable, serviceCitiesCatalogTable,
 } from "@workspace/db";
 import marketplaceRouter from "./marketplace-seasons";
 import { quotePropertyPrice } from "../lib/property-offer-pricing";
@@ -17,6 +18,8 @@ import { logger } from "../lib/logger";
 const ownerId = `marketplace-season-integration-${randomUUID()}`;
 const inactiveOwnerId = `${ownerId}-expired`;
 const previewFixtureOwner = `preview-season-test-${randomUUID()}`;
+const locationNames = [0, 1, 2].map(i => ({ region: `منطقة اختبار ${i} ${ownerId}`, city: `مدينة اختبار ${i === 2 ? 2 : 0} ${ownerId}` }));
+const locationRows: Array<{ propertyRegionId: number; propertyCityId: number; serviceRegionId: number; serviceCityId: number }> = [];
 const propertyIds: number[] = [], submissionIds: number[] = [], providerIds: number[] = [], providerSubmissionIds: number[] = [], seasonIds: number[] = [];
 let server: Server | undefined, base = "", centralId: number, propertyId: number, submissionId: number, providerId: number;
 async function read(path: string): Promise<{ status: number; body: any }> {
@@ -24,17 +27,25 @@ async function read(path: string): Promise<{ status: number; body: any }> {
   return { status: response.status, body: await response.json() };
 }
 function search(dates = "2090-01-03,2090-01-05", period = "full_day") {
-  return read(`/${centralId}/search?dates=${encodeURIComponent(dates)}&period=${period}`);
+  return read(`/${centralId}/search?dates=${encodeURIComponent(dates)}&period=${period}&region=${encodeURIComponent(locationNames[0].region.replace(/^منطقة\s+/, ""))}&city=${encodeURIComponent(locationNames[0].city)}`);
 }
 before(async () => {
   const host = new URL(process.env.DATABASE_URL!).hostname;
   assert.equal(process.env.NODE_ENV, "test", "Run development integration tests with NODE_ENV=test");
   assert.ok(!host.includes("render.com") && !host.startsWith("dpg-"), "Never seed the external production database");
+  for (const name of locationNames) {
+    const [propertyRegion] = await db.insert(regionsCatalogTable).values({ name: name.region }).returning();
+    const [serviceRegion] = await db.insert(serviceRegionsCatalogTable).values({ name: name.region }).returning();
+    const [propertyCity] = await db.insert(citiesCatalogTable).values({ name: name.city, regionId: propertyRegion.id }).returning();
+    const [serviceCity] = await db.insert(serviceCitiesCatalogTable).values({ name: name.city, regionId: serviceRegion.id }).returning();
+    locationRows.push({ propertyRegionId: propertyRegion.id, propertyCityId: propertyCity.id, serviceRegionId: serviceRegion.id, serviceCityId: serviceCity.id });
+  }
   await db.insert(ownerSubscriptionsTable).values([ownerId, previewFixtureOwner].map(id => ({
     ownerId: id, status: "active", paymentStatus: "paid", expiresAt: new Date("2099-01-01"),
   })));
-  for (const variant of ["approved", "pending", "inactive", "deleted", "expired-owner", "preview-fixture"]) {
+  for (const variant of ["approved", "pending", "inactive", "deleted", "expired-owner", "preview-fixture", "other-city"]) {
     const owner = variant === "expired-owner" ? inactiveOwnerId : variant === "preview-fixture" ? previewFixtureOwner : ownerId;
+    const location = locationNames[variant === "approved" ? 0 : variant === "other-city" ? 1 : 2];
     const [submission] = await db.insert(chaletSubmissionsTable).values({
       ownerId: owner, nameAr: "عقار اختبار معزول", whatsappNumber: "0500000000", location: "بريدة",
       descriptionAr: "بيانات اختبار المعاينة", pricePerNight: "100",
@@ -43,15 +54,17 @@ before(async () => {
     submissionIds.push(submission.id);
     const [property] = await db.insert(chaletsTable).values({
       ownerId: owner, submissionId: submission.id, nameAr: "عقار اختبار معزول", whatsappNumber: "0500000000",
-      location: "بريدة", descriptionAr: "بيانات اختبار المعاينة", pricePerNight: "100", priceFullDay: "100",
+      region: location.region, location: location.city, descriptionAr: "بيانات اختبار المعاينة", pricePerNight: "100", priceFullDay: "100",
       priceMorning: "50", priceEvening: "75", slotMorning: true, slotEvening: true, slotFullDay: true,
       isActive: variant !== "inactive", deletedAt: variant === "deleted" ? new Date() : null,
     }).returning();
     propertyIds.push(property.id);
   }
   [propertyId] = propertyIds; [submissionId] = submissionIds;
-  for (const variant of ["approved", "pending", "inactive", "expired-owner", "preview-fixture"]) {
+  for (const variant of ["approved", "pending", "inactive", "expired-owner", "preview-fixture", "other-city"]) {
     const owner = variant === "expired-owner" ? inactiveOwnerId : variant === "preview-fixture" ? previewFixtureOwner : ownerId;
+    const locationIndex = variant === "approved" ? 0 : variant === "other-city" ? 1 : 2;
+    const location = locationNames[locationIndex], catalog = locationRows[locationIndex];
     const [submission] = await db.insert(serviceProviderSubmissionsTable).values({
       ownerId: owner, businessName: "نشاط اختبار معزول", category: "test", city: "بريدة",
       whatsappNumber: "0500000000", status: variant === "pending" ? "pending" : "approved",
@@ -59,7 +72,8 @@ before(async () => {
     providerSubmissionIds.push(submission.id);
     const [provider] = await db.insert(serviceProvidersTable).values({
       ownerId: owner, submissionId: submission.id, businessName: "نشاط اختبار معزول", category: "test",
-      city: "بريدة", whatsappNumber: "0500000000", dailyCapacity: 2, isActive: variant !== "inactive",
+      city: location.city, serviceRegionId: catalog.serviceRegionId, serviceCityId: catalog.serviceCityId,
+      whatsappNumber: "0500000000", dailyCapacity: 2, isActive: variant !== "inactive",
     }).returning();
     providerIds.push(provider.id);
   }
@@ -134,6 +148,12 @@ after(async () => {
   if (providerSubmissionIds.length) await db.delete(serviceProviderSubmissionsTable).where(inArray(serviceProviderSubmissionsTable.id, providerSubmissionIds));
   if (seasonIds.length) await db.delete(globalSeasonsTable).where(inArray(globalSeasonsTable.id, seasonIds));
   await db.delete(ownerSubscriptionsTable).where(inArray(ownerSubscriptionsTable.ownerId, [ownerId, previewFixtureOwner]));
+  if (locationRows.length) {
+    await db.delete(citiesCatalogTable).where(inArray(citiesCatalogTable.id, locationRows.map(row => row.propertyCityId)));
+    await db.delete(serviceCitiesCatalogTable).where(inArray(serviceCitiesCatalogTable.id, locationRows.map(row => row.serviceCityId)));
+    await db.delete(regionsCatalogTable).where(inArray(regionsCatalogTable.id, locationRows.map(row => row.propertyRegionId)));
+    await db.delete(serviceRegionsCatalogTable).where(inArray(serviceRegionsCatalogTable.id, locationRows.map(row => row.serviceRegionId)));
+  }
   await pool.end();
 });
 
@@ -142,10 +162,13 @@ it("catalog counts only active approved inventory with explicit active central r
   assert.equal(status, 200);
   assert.deepEqual(body.filter((row: any) => seasonIds.includes(row.id)).map((row: any) => ({
     id: row.id, properties: row.propertyCount, services: row.serviceCount,
-  })), [{ id: centralId, properties: 1, services: 1 }]);
+  })), [{ id: centralId, properties: 2, services: 2 }]);
+  const locations = body.find((row: any) => row.id === centralId).locations;
+  assert.equal(locations.length, 2, "Inactive/pending/Preview inventory must not add location choices");
+  assert.deepEqual(new Set(locations.map((row: any) => row.region)), new Set(locationNames.slice(0, 2).map(row => row.region.replace(/^منطقة\s+/, ""))));
 });
 it("a central season enabled only on Preview fixtures stays unavailable even with active subscriptions", async () => {
-  const response = await read(`/${seasonIds[5]}/search?dates=2090-01-03&period=full_day`);
+  const response = await read(`/${seasonIds[5]}/search?dates=2090-01-03&period=full_day&region=x&city=y`);
   assert.equal(response.status, 404);
   assert.ok(!(await read("")).body.some((season: any) => season.id === seasonIds[5]));
 });
@@ -157,6 +180,15 @@ it("search prices every selected date using property season overrides, service m
   assert.equal(body.results.find((row: any) => row.kind === "service").price, 390);
   assert.deepEqual(body.dates, ["2090-01-03", "2090-01-05"]);
   assert.ok(!body.results.some((row: any) => row.name.includes("خاص")));
+});
+it("requires a season-enabled region/city pair and never leaks a matching city from another region", async () => {
+  for (const suffix of ["", "&region=x", "&region=x&city=y", `&region=${encodeURIComponent(locationNames[0].region.replace(/^منطقة\s+/, ""))}&city=${encodeURIComponent(locationNames[2].city)}`]) {
+    assert.equal((await read(`/${centralId}/search?dates=2090-01-03&period=full_day${suffix}`)).status, 400);
+  }
+  const other = await read(`/${centralId}/search?dates=2090-01-03&period=full_day&region=${encodeURIComponent(locationNames[1].region.replace(/^منطقة\s+/, ""))}&city=${encodeURIComponent(locationNames[1].city)}`);
+  assert.equal(other.status, 200);
+  assert.deepEqual(other.body.results.map((row: any) => `${row.kind}:${row.id}`).sort(),
+    [`property:${propertyIds[6]}`, `service:${providerIds[5]}`].sort());
 });
 it("private property pricing keeps its existing precedence without advertising private seasons", async () => {
   const { status, body } = await search("2090-01-06");

@@ -5,6 +5,11 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface MarketplaceSeasonLocation {
+  region: string;
+  city: string;
+}
+
 export interface MarketplaceSeason {
   id: number;
   nameAr: string;
@@ -13,6 +18,7 @@ export interface MarketplaceSeason {
   color: string;
   propertyCount: number;
   serviceCount: number;
+  locations: MarketplaceSeasonLocation[];
 }
 
 export interface MarketplaceSeasonDayPrice {
@@ -2026,6 +2032,16 @@ export type SearchMarketplaceSeasonParams = {
  */
 dates: string;
 period: SearchMarketplaceSeasonPeriod;
+/**
+ * @minLength 1
+ * @maxLength 150
+ */
+region: string;
+/**
+ * @minLength 1
+ * @maxLength 150
+ */
+city: string;
 };
 
 export type SearchMarketplaceSeasonPeriod = typeof SearchMarketplaceSeasonPeriod[keyof typeof SearchMarketplaceSeasonPeriod];

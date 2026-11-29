@@ -24,13 +24,14 @@ export function isSeasonPeriod(v: string | null | undefined): v is SeasonPeriod 
 export function toggleSeasonDate(
   current: string[],
   date: string,
-  bounds: { min: string; max: string; today: string; limit?: number },
+  bounds: { min: string; max: string; today: string; limit?: number; selectionMode?: "single" | "multiple" },
 ): string[] {
   const limit = bounds.limit ?? SEASON_MAX_DATES;
   const parsed = new Date(`${date}T12:00:00Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== date) return current;
   if (current.includes(date)) return current.filter((d) => d !== date);
   if (date < bounds.min || date > bounds.max || date < bounds.today) return current;
+  if (bounds.selectionMode === "single") return [date];
   const next = Array.from(new Set([...current, date])).sort();
   return next.length > limit ? current : next;
 }

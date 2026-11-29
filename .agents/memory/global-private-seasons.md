@@ -26,3 +26,9 @@ Official season cards must represent genuine owner inventory, not review demonst
 **Why:** The user explicitly required removal of the reviewed season/property/activity fixtures before the approved GitHub release, without touching real owner records.
 
 **How to apply:** Remove only provenance-verified fixture records after checking for shared registrations, real activity and media. Preserve genuine central definitions and owner data; never use broad name-based deletes or a table-reset demo seeder. Keep legitimate system catalog initialization separate from demonstration inventory.
+
+Guest season searches require both region and city, chosen from locations represented by eligible participants in that season. Property and service catalogs remain independent; equivalent display locations can be combined for the guest, but catalog IDs must never be reused across products. Do not guess a region for an ambiguous legacy city name.
+
+**Why:** The user required the normal region→city hierarchy and prohibited unrelated locations or cross-city results in seasonal search.
+
+**How to apply:** Enforce the pair in the API as well as the UI. Default the seasonal calendar to single-day replacement/toggle-off, with an explicit multi-day mode and clear-selection action. Opening either calendar system navigates to the season start month without selecting a day.
