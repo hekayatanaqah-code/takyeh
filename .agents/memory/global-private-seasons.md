@@ -31,4 +31,10 @@ Guest season searches require both region and city, chosen from locations repres
 
 **Why:** The user required the normal region→city hierarchy and prohibited unrelated locations or cross-city results in seasonal search.
 
-**How to apply:** Enforce the pair in the API as well as the UI. Default the seasonal calendar to single-day replacement/toggle-off, with an explicit multi-day mode and clear-selection action. Opening either calendar system navigates to the season start month without selecting a day.
+**How to apply:** Enforce the pair in the API as well as the UI. Default the seasonal calendar to single-day replacement/toggle-off, with an explicit multi-day mode and clear-selection action.
+
+The season-specific calendar shows all season days in one chronological view, with both dates per day and subtle month-transition labels. Multi-day selection means an inclusive continuous range chosen by start and end, even across Hijri or Gregorian month/year boundaries.
+
+**Why:** The user found separate monthly views confusing for holidays split between two months and explicitly requested a unified view and smooth continuous-period selection.
+
+**How to apply:** Keep this interaction specific to guest season pages; do not change ordinary booking or owner calendars. Calendar-system switching preserves the selected ISO dates; clearing also resets any pending range start. Do not fabricate inventory or modify real seasons merely to demonstrate a month boundary.

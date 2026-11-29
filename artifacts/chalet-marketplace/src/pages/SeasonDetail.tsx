@@ -6,7 +6,8 @@ import { useGetMarketplaceSeasons, useSearchMarketplaceSeason, getSearchMarketpl
 import type { MarketplaceSeason, MarketplaceSeasonResult } from "@workspace/api-client-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
-import { DualCalendarPicker } from "@/components/ui/DualCalendarPicker";
+import { SeasonDaysCalendar } from "@/components/seasons/SeasonDaysCalendar";
+import { selectSeasonRange } from "@/lib/season-day-range";
 import { RiyalIcon } from "@/components/icons/RiyalIcon";
 import {
   PERIOD_LABELS, SEASON_MAX_DATES, type SeasonPeriod,
@@ -152,19 +153,19 @@ export default function SeasonDetail() {
   const [mode, setMode] = useState<"hijri" | "gregorian">("hijri");
   const [limitHit, setLimitHit] = useState(false);
   const [selectionMode, setSelectionMode] = useState<"single" | "multiple">("single");
+  const [rangeAnchor, setRangeAnchor] = useState<string | null>(null);
   const [region, setRegion] = useState("");
   const [city, setCity] = useState("");
   const locations = season?.locations ?? [];
   const regions = [...new Set(locations.map(location => location.region))];
   const cities = locations.filter(location => location.region === region).map(location => location.city);
   const validLocation = locations.some(location => location.region === region && location.city === city);
-  const searchReady = !!season && validLocation && dates.length > 0;
+  const searchReady = !!season && validLocation && dates.length > 0 && !(selectionMode === "multiple" && rangeAnchor);
 
   const start = season?.startDate.slice(0, 10) ?? "";
   const end = season?.endDate.slice(0, 10) ?? "";
-  const initialDate = start && start < today ? today : start;
 
-  useEffect(() => { setDates([]); setLimitHit(false); setRegion(""); setCity(""); setSelectionMode("single"); }, [seasonId]);
+  useEffect(() => { setDates([]); setRangeAnchor(null); setLimitHit(false); setRegion(""); setCity(""); setSelectionMode("single"); }, [seasonId]);
   useEffect(() => {
     if (!season) return;
     if (region && !season.locations.some(location => location.region === region)) { setRegion(""); setCity(""); }
@@ -172,6 +173,7 @@ export default function SeasonDetail() {
   }, [season, region, city, validLocation]);
   useEffect(() => {
     if (start && end) setDates(current => current.filter(date => date >= start && date <= end && date >= today));
+    setRangeAnchor(null);
   }, [start, end, today]);
 
   const searchParams = useMemo(() => ({ dates: dates.join(","), period, region, city }), [dates, period, region, city]);
@@ -185,11 +187,13 @@ export default function SeasonDetail() {
 
   const onToggle = (date: string) => {
     if (!season) return;
-    setDates((cur) => {
-      const next = toggleSeasonDate(cur, date, { min: start, max: end, today, selectionMode });
-      setLimitHit(next === cur && !cur.includes(date) && cur.length >= SEASON_MAX_DATES);
-      return next;
-    });
+    if (selectionMode === "multiple") {
+      const next = selectSeasonRange({ dates, anchor: rangeAnchor, limitHit }, date, { start, end, today });
+      setDates(next.dates); setRangeAnchor(next.anchor); setLimitHit(next.limitHit);
+    } else {
+      setDates(current => toggleSeasonDate(current, date, { min: start, max: end, today, selectionMode: "single" }));
+      setRangeAnchor(null); setLimitHit(false);
+    }
   };
 
   return (
@@ -259,24 +263,28 @@ export default function SeasonDetail() {
                     <div role="radiogroup" aria-label="طريقة اختيار الأيام" className="mb-2 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
                       {(["single", "multiple"] as const).map(value => (
                         <button type="button" role="radio" aria-checked={selectionMode === value} key={value}
-                          onClick={() => { setSelectionMode(value); setLimitHit(false); if (value === "single") setDates(current => current.slice(0, 1)); }}
+                          onClick={() => {
+                            if (value === selectionMode) return;
+                            setSelectionMode(value); setLimitHit(false);
+                            setDates(current => current.slice(0, 1));
+                            setRangeAnchor(value === "multiple" ? dates[0] ?? null : null);
+                          }}
                           className={`min-h-10 rounded-lg px-2 text-xs font-bold ${selectionMode === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"}`}
                           data-testid={`button-selection-${value}`}>{value === "single" ? "يوم واحد" : "تحديد أكثر من يوم"}</button>
                       ))}
                     </div>
                     <p className="mb-3 text-xs leading-relaxed text-muted-foreground">{selectionMode === "single"
                       ? "اختر يوماً واحداً. الضغط على يوم آخر يستبدل الاختيار، وعلى اليوم نفسه يلغي تحديده."
-                      : "اضغط على الأيام المطلوبة لإضافتها، واضغط على أي يوم محدد لإلغائه. يمكن اختيار أيام غير متصلة."}</p>
-                    <DualCalendarPicker
-                      key={`${season.id}:${start}`}
-                      inline
-                      hideOutOfRangeDays
-                      value=""
+                      : rangeAnchor
+                        ? "اختر يوم النهاية؛ ستُحدد كل الأيام بين البداية والنهاية تلقائياً، حتى عبر الشهرين. اضغط البداية نفسها لإلغائها."
+                        : "اختر يوم البداية ثم يوم النهاية لتحديد فترة متصلة. بعد اكتمال الفترة، يبدأ الضغط التالي فترة جديدة."}</p>
+                    <SeasonDaysCalendar
+                      start={start}
+                      end={end}
+                      today={today}
                       selectedDates={dates}
-                      onChange={onToggle}
-                      minDate={initialDate}
-                      maxDate={end}
-                      initialDate={start}
+                      rangeAnchor={rangeAnchor}
+                      onSelect={onToggle}
                       mode={mode}
                       onModeChange={setMode}
                       label={`أيام ${season.nameAr}`}
@@ -301,8 +309,16 @@ export default function SeasonDetail() {
                     <div className="rounded-2xl border border-border bg-card p-4">
                       <div className="mb-2 flex items-center justify-between">
                         <p className="text-sm font-bold">الأيام المختارة ({arNum(dates.length)})</p>
-                        <button type="button" onClick={() => { setDates([]); setLimitHit(false); }} className="text-xs font-semibold text-muted-foreground hover:text-destructive" data-testid="button-clear-dates">مسح الكل</button>
+                        <button type="button" onClick={() => { setDates([]); setRangeAnchor(null); setLimitHit(false); }} className="min-h-10 px-2 text-xs font-semibold text-muted-foreground hover:text-destructive" data-testid="button-clear-dates">مسح الكل</button>
                       </div>
+                      {selectionMode === "multiple" ? (
+                        <p className="text-xs leading-relaxed text-primary" aria-live="polite" data-testid="text-selected-range">
+                          {rangeAnchor ? "بداية الفترة: " : "الفترة المختارة: "}
+                          {mode === "hijri" ? dualDate(dates[0]).hijri : dualDate(dates[0]).gregorian}
+                          {dates.length > 1 && <> — {mode === "hijri" ? dualDate(dates[dates.length - 1]).hijri : dualDate(dates[dates.length - 1]).gregorian}</>}
+                          {rangeAnchor && <span className="mt-1 block text-muted-foreground">اختر يوم النهاية لإكمال الفترة.</span>}
+                        </p>
+                      ) : (
                       <ul className="flex flex-wrap gap-1.5">
                         {dates.map((d) => {
                           const dd = dualDate(d);
@@ -315,6 +331,7 @@ export default function SeasonDetail() {
                           );
                         })}
                       </ul>
+                      )}
                     </div>
                   )}
                 </aside>
@@ -322,7 +339,7 @@ export default function SeasonDetail() {
                 <section aria-live="polite" aria-label="نتائج الموسم">
                   {!searchReady ? (
                     <div className="rounded-2xl border border-dashed border-border bg-card/60 p-10 text-center" data-testid="state-pick-dates">
-                      <p className="text-lg font-extrabold">{!region ? "ابدأ باختيار المنطقة" : !city ? "اختر المدينة التابعة للمنطقة" : "اختر يوم الحجز أو الأيام المطلوبة"}</p>
+                      <p className="text-lg font-extrabold">{!region ? "ابدأ باختيار المنطقة" : !city ? "اختر المدينة التابعة للمنطقة" : rangeAnchor ? "اختر يوم نهاية الفترة" : "اختر يوم الحجز أو الأيام المطلوبة"}</p>
                       <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">حدّد المنطقة والمدينة ويوماً واحداً على الأقل لتظهر الأماكن والخدمات المشاركة والمتاحة في جميع أيامك، بأسعار الموسم.</p>
                     </div>
                   ) : search.isLoading ? (
