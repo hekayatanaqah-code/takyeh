@@ -1,6 +1,29 @@
 import { SEASON_MAX_DATES } from "./season-selection";
 
 export type SeasonCalendarMode = "hijri" | "gregorian";
+export type SeasonDayFilter = "all" | "weekend";
+export const COMPACT_SEASON_DAYS = 9;
+
+const monthFormatters = {
+  hijri: new Intl.DateTimeFormat("ar-SA", { calendar: "islamic-umalqura", timeZone: "UTC", month: "long", year: "numeric" }),
+  gregorian: new Intl.DateTimeFormat("ar-SA", { calendar: "gregory", timeZone: "UTC", month: "long", year: "numeric" }),
+};
+const shortFormatters = {
+  hijri: new Intl.DateTimeFormat("ar-SA", { calendar: "islamic-umalqura", timeZone: "UTC", day: "numeric", month: "long" }),
+  gregorian: new Intl.DateTimeFormat("ar-SA", { calendar: "gregory", timeZone: "UTC", day: "numeric", month: "long" }),
+};
+
+/** A view filter only: range selection must still include hidden intervening days. */
+export function filterSeasonDays(days: string[], filter: SeasonDayFilter): string[] {
+  return filter === "all" ? days : days.filter(date => {
+    const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+    return weekday === 5 || weekday === 6;
+  });
+}
+
+export function shortSeasonDate(date: string, mode: SeasonCalendarMode): string {
+  return shortFormatters[mode].format(new Date(`${date}T12:00:00Z`));
+}
 
 function dateValue(date: string): number {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return NaN;
@@ -17,10 +40,7 @@ export function seasonDays(start: string, end: string): string[] {
 }
 
 export function seasonMonthLabel(date: string, mode: SeasonCalendarMode): string {
-  return new Intl.DateTimeFormat("ar-SA", {
-    calendar: mode === "hijri" ? "islamic-umalqura" : "gregory",
-    timeZone: "UTC", month: "long", year: "numeric",
-  }).format(new Date(`${date}T12:00:00Z`));
+  return monthFormatters[mode].format(new Date(`${date}T12:00:00Z`));
 }
 
 export type SeasonRangeState = { dates: string[]; anchor: string | null; limitHit: boolean };

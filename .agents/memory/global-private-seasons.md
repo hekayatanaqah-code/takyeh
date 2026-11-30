@@ -38,3 +38,9 @@ The season-specific calendar shows all season days in one chronological view, wi
 **Why:** The user found separate monthly views confusing for holidays split between two months and explicitly requested a unified view and smooth continuous-period selection.
 
 **How to apply:** Keep this interaction specific to guest season pages; do not change ordinary booking or owner calendars. Calendar-system switching preserves the selected ISO dates; clearing also resets any pending range start. Do not fabricate inventory or modify real seasons merely to demonstrate a month boundary.
+
+Quick day filters in long seasons affect visibility only, not the selected continuous range. A range selected between two visible weekend dates still includes every intervening weekday for availability and pricing.
+
+**Why:** The user requested easier browsing of long seasons while retaining the continuous-period interaction. Silently dropping hidden days would misrepresent both the requested stay and its price.
+
+**How to apply:** Preserve selected dates and pending range starts when filtering; clearly warn when selected days are hidden. Saudi weekend filtering uses Friday and Saturday. Keep short-season cards comfortable and limit scrolling in the compact long-season view.

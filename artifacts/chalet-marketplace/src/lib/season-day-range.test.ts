@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seasonDays, seasonMonthLabel, selectSeasonRange, type SeasonRangeState } from "./season-day-range";
+import { COMPACT_SEASON_DAYS, filterSeasonDays, seasonDays, seasonMonthLabel, selectSeasonRange, type SeasonRangeState } from "./season-day-range";
 import { toggleSeasonDate } from "./season-selection";
 
 const empty: SeasonRangeState = { dates: [], anchor: null, limitHit: false };
@@ -72,4 +72,26 @@ test("single day still replaces and toggles off across month boundaries", () => 
   const b = { min: bounds.start, max: bounds.end, today: bounds.today, selectionMode: "single" as const };
   assert.deepEqual(toggleSeasonDate(["2027-01-08"], "2027-01-10", b), ["2027-01-10"]);
   assert.deepEqual(toggleSeasonDate(["2027-01-10"], "2027-01-10", b), []);
+});
+
+test("comfortable layout ends at eight days; compact begins at nine", () => {
+  assert.ok(seasonDays("2027-01-01", "2027-01-08").length < COMPACT_SEASON_DAYS);
+  assert.equal(seasonDays("2027-01-01", "2027-01-09").length, COMPACT_SEASON_DAYS);
+});
+
+test("Saudi weekend view includes only Friday and Saturday, across months and years", () => {
+  const days = seasonDays("2026-12-30", "2027-01-10");
+  assert.equal(filterSeasonDays(days, "all"), days);
+  assert.deepEqual(filterSeasonDays(days, "weekend"), ["2027-01-01", "2027-01-02", "2027-01-08", "2027-01-09"]);
+  assert.deepEqual(filterSeasonDays([], "weekend"), []);
+});
+
+test("weekend filtering never removes intervening weekdays from the selected range", () => {
+  const b = { start: "2027-01-01", end: "2027-01-12", today: "2026-11-29" };
+  const selected = selectSeasonRange(selectSeasonRange(empty, "2027-01-02", b), "2027-01-08", b);
+  const original = [...selected.dates];
+  assert.deepEqual(filterSeasonDays(selected.dates, "weekend"), ["2027-01-02", "2027-01-08"]);
+  assert.deepEqual(selected.dates, original);
+  assert.equal(selected.dates.length, 7);
+  assert.equal(selected.anchor, null);
 });
