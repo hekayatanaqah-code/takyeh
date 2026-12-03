@@ -1,7 +1,11 @@
 import { confirmMediaRemoval } from "@/components/confirm-media-removal";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { fromAr, toAr, registrationPhoneDigits, localRegistrationPhone } from "@/lib/utils";
-import { arabicServiceCategoryLabel, isArabicServiceCategoryName } from "@/lib/serviceCategoryLabel";
+import { arabicServiceCategoryLabel } from "@/lib/serviceCategoryLabel";
+import {
+  SERVICE_WIZARD_TOTAL, firstErrorStep, stepForField, validateServiceStep, validateServiceWizard,
+} from "@/lib/serviceWizard";
+import { ServiceWizardStepper } from "@/components/service-wizard/ServiceWizardStepper";
 import { motion } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -17,7 +21,7 @@ import {
 import {
   CheckCircle, Phone, Star, Upload, Image as ImageIcon,
   Loader2, X, Building2, MapPin, Video, ShieldCheck, Briefcase,
-  Globe, Instagram,
+  Globe, Instagram, ArrowRight, ArrowLeft,
 } from "lucide-react";
 import { useAuth } from "@workspace/replit-auth-web";
 import { AddonPaymentModal } from "@/components/AddonPaymentModal";
@@ -455,8 +459,65 @@ export default function AddServiceProvider() {
     setIsUploadingVideo(false);
   };
 
+  /* ── Wizard ── */
+  const [step, setStep] = useState(1);
+  const scrollTop = () => requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+
+  const resolveLocation = () => {
+    const cityIsCustom = citySelectVal === "__other__";
+    const resolvedCity = cityIsCustom ? customCity.trim() : form.city;
+    const resolvedCoverageTags = cityIsCustom && resolvedCity && !coverageAll
+      ? (coverageRegionAll ? regionalCoverage.cities : [resolvedCity])
+      : coverageTags;
+    return { cityIsCustom, resolvedCity, resolvedCoverageTags };
+  };
+
+  const buildSnapshot = () => {
+    const { cityIsCustom, resolvedCity, resolvedCoverageTags } = resolveLocation();
+    return {
+      ...form,
+      customCategory,
+      region: regionSelectVal,
+      resolvedCity,
+      cityIsCustom,
+      resolvedCoverageTags,
+      galleryUrls: gallery.map((p) => p.url),
+      galleryUploading: isUploadingGallery,
+      logoPending: isUploadingLogo || (!!logo && !logo.url),
+      videoPending: isUploadingVideo || (!!video && !video.url),
+      legalAccepted,
+    };
+  };
+
+  /** Show errors and jump to the earliest step that owns one; inputs stay in parent state. */
+  const reportErrors = (errs: Record<string, string>) => {
+    setFieldErrors(errs);
+    setSubmitError(Object.values(errs)[0] ?? null);
+    const target = firstErrorStep(errs);
+    if (target != null) setStep(target);
+    scrollTop();
+  };
+
+  const goNext = () => {
+    const errs = validateServiceStep(step, buildSnapshot());
+    if (Object.keys(errs).length > 0) { reportErrors(errs); return; }
+    setFieldErrors({});
+    setSubmitError(null);
+    setStep((s) => Math.min(s + 1, SERVICE_WIZARD_TOTAL));
+    scrollTop();
+  };
+
+  const goBack = () => {
+    setStep((s) => Math.max(s - 1, 1));
+    scrollTop();
+  };
+
+  const errorSteps = [...new Set(Object.keys(fieldErrors).map(stepForField))];
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Only the final step submits; an implicit submit on earlier steps advances instead.
+    if (step < SERVICE_WIZARD_TOTAL) { goNext(); return; }
     setSubmitError(null);
     setFieldErrors({});
     setShowQuotaAction(false);
@@ -477,53 +538,13 @@ export default function AddServiceProvider() {
       }
     }
 
-    /* ── Resolve custom city if "other" selected ── */
-    let resolvedCity = citySelectVal === "__other__" ? "" : form.city;
-    let resolvedCoverageTags = coverageTags;
-    if (citySelectVal === "__other__") {
-      const trimmedCity = customCity.trim();
-      if (!trimmedCity) {
-        setFieldErrors({ city: "يجب إدخال اسم المدينة" });
-        setSubmitError("يجب إدخال اسم المدينة");
-        return;
-      }
-      resolvedCity = trimmedCity;
-      if (!coverageAll) {
-        resolvedCoverageTags = coverageRegionAll ? regionalCoverage.cities : [resolvedCity];
-      }
-    }
-
-    // Client-side field validation with specific messages
-    const errs: Record<string, string> = {};
-    if (!form.businessName.trim()) errs.businessName = "اسم النشاط مطلوب";
-    if (!form.category) errs.category = "يرجى اختيار فئة الخدمة";
-    if (form.category === "other" && !customCategory.trim()) errs.customCategory = "يرجى كتابة اسم الفئة المخصصة";
-    else if (form.category === "other" && !isArabicServiceCategoryName(customCategory)) errs.customCategory = "اكتب اسم الفئة بالعربية فقط";
-    if (!regionSelectVal) errs.region = "يرجى اختيار المنطقة";
-    if (!resolvedCity) errs.city = "يرجى اختيار المدينة";
-    if (!form.whatsappNumber) errs.whatsappNumber = "رقم الواتساب مطلوب";
-    else if (!/^05\d{8}$/.test(fromAr(form.whatsappNumber))) errs.whatsappNumber = "أدخل ١٠ أرقام تبدأ بـ ٠٥";
-    if (!form.yearsOfExperience) errs.yearsOfExperience = "يرجى إدخال سنوات الخبرة";
-    if (!form.pricingUnit) errs.pricingUnit = "يرجى اختيار وحدة التسعير";
-    if (!form.dailyCapacity) errs.dailyCapacity = "يرجى إدخال أقصى عدد حجوزات باليوم";
-    else if (Number(form.dailyCapacity) < 1) errs.dailyCapacity = "يجب أن يكون العدد حجزاً واحداً على الأقل";
-    if (form.requiresInsurance && (!form.insuranceAmount || Number(form.insuranceAmount) <= 0)) {
-      errs.insuranceAmount = "قيمة التأمين مطلوبة ويجب أن تكون أكبر من صفر";
-    }
-    if (resolvedCoverageTags.length === 0) errs.coverageTags = "يرجى إضافة نطاق الخدمة (المناطق التي تخدمها)";
-
-    const validGallery = gallery.filter((p) => p.url && p.url !== "error").map((p) => p.url);
-    if (validGallery.length < 3) errs.galleryPhotos = `يجب رفع 3 صور على الأقل (لديك ${validGallery.length} حالياً)`;
-
-    if (logo && !logo.url) errs.logoUrl = "انتظر انتهاء تحميل الشعار";
-    if (!legalAccepted) errs.legalAccepted = "يجب الموافقة على الإقرار القانوني";
-
+    const { resolvedCity, resolvedCoverageTags } = resolveLocation();
+    const errs = validateServiceWizard(buildSnapshot());
     if (Object.keys(errs).length > 0) {
-      setFieldErrors(errs);
-      // Show summary of first error as the main message
-      setSubmitError(Object.values(errs)[0]);
+      reportErrors(errs);
       return;
     }
+    const validGallery = gallery.filter((p) => p.url && p.url !== "error").map((p) => p.url);
 
     setIsSubmitting(true);
     try {
@@ -578,7 +599,7 @@ export default function AddServiceProvider() {
         }
         // Display field-specific errors from the API if available
         if (err.fieldErrors && typeof err.fieldErrors === "object") {
-          setFieldErrors(err.fieldErrors);
+          reportErrors(err.fieldErrors as Record<string, string>);
           setSubmitError(Object.values(err.fieldErrors as Record<string, string>)[0] ?? err.error ?? "فشل إرسال الطلب");
         } else {
           throw new Error(err.error || "فشل إرسال الطلب");
@@ -601,8 +622,10 @@ export default function AddServiceProvider() {
     !isUploadingLogo &&
     !isUploadingGallery &&
     !isUploadingVideo &&
-    legalAccepted &&
-    coverageTags.length > 0;
+    !gallery.some((p) => p.url === "") &&
+    !(logo && !logo.url) &&
+    !(video && !video.url) &&
+    legalAccepted;
 
   if (authLoading) return null;
 
@@ -696,7 +719,18 @@ export default function AddServiceProvider() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-8">
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            onKeyDown={(e) => {
+              const t = e.target as HTMLElement;
+              if (e.key === "Enter" && t.tagName === "INPUT") e.preventDefault();
+            }}
+            className="space-y-8"
+          >
+            <ServiceWizardStepper step={step} errorSteps={errorSteps} />
+
+            {step === 1 && <>
 
             {/* ── Section 1: Basic Info ────────────────────────────── */}
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}
@@ -722,9 +756,8 @@ export default function AddServiceProvider() {
                 )}
               </div>
 
-              {/* Category + Region + City */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
+              {/* Category, with its custom name directly beneath */}
+              <div className="space-y-1.5">
                   <Label>فئة الخدمة <span className="text-red-500">*</span></Label>
                   <Select
                     value={form.category}
@@ -745,42 +778,6 @@ export default function AddServiceProvider() {
                   )}
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label>المنطقة <span className="text-red-500">*</span></Label>
-                  <Select value={regionSelectVal} onValueChange={handleRegionChange} required>
-                    <SelectTrigger className={fieldErrors.region ? "border-red-500 ring-1 ring-red-500" : ""}>
-                      <SelectValue placeholder="اختر المنطقة" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {serviceRegions.filter((region) => region.isActive).map((region) => (
-                        <SelectItem key={region.id} value={String(region.id)}>{region.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {fieldErrors.region && (
-                    <p className="text-xs text-red-600 dark:text-red-400">{fieldErrors.region}</p>
-                  )}
-                </div>
-
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label>المدينة الرئيسية <span className="text-red-500">*</span></Label>
-                  <Select value={citySelectVal} onValueChange={handleCityChange} disabled={!regionSelectVal} required>
-                    <SelectTrigger className={fieldErrors.city ? "border-red-500 ring-1 ring-red-500" : ""}>
-                      <SelectValue placeholder={regionSelectVal ? "اختر المدينة الرئيسية" : "اختر المنطقة أولاً"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {serviceCities.filter((city) => city.isActive).map((city) => (
-                        <SelectItem key={city.id} value={city.name}>{city.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {fieldErrors.city && (
-                    <p className="text-xs text-red-600 dark:text-red-400">{fieldErrors.city}</p>
-                  )}
-                </div>
-              </div>
-
-              {/* Custom values — each field gets its own full-width row */}
               {form.category === "other" && (
                 <div className="space-y-1.5">
                   <Label htmlFor="customCategory">
@@ -797,22 +794,6 @@ export default function AddServiceProvider() {
                   {fieldErrors.customCategory && (
                     <p className="text-xs text-red-600 dark:text-red-400">{fieldErrors.customCategory}</p>
                   )}
-                </div>
-              )}
-
-              {citySelectVal === "__other__" && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="customCity">
-                    اسم المدينة المخصصة <span className="text-red-500">*</span>
-                  </Label>
-                  <Input
-                    id="customCity"
-                    placeholder="اكتب اسم المدينة"
-                    value={customCity}
-                    onChange={(e) => handleCustomCityChange(e.target.value)}
-                    className={fieldErrors.city ? "border-red-500 ring-1 ring-red-500" : ""}
-                    autoFocus
-                  />
                 </div>
               )}
 
@@ -1009,6 +990,67 @@ export default function AddServiceProvider() {
                 />
               </div>
             </motion.div>
+            </>}
+
+            {step === 2 && <>
+            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
+              className="bg-card border border-border rounded-2xl p-6 space-y-5">
+              <h2 className="text-lg font-bold text-[#734f36] pb-3 border-b border-border flex items-center gap-2">
+                <MapPin className="w-5 h-5 text-primary" />
+                موقع النشاط
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label>المنطقة <span className="text-red-500">*</span></Label>
+                  <Select value={regionSelectVal} onValueChange={handleRegionChange} required>
+                    <SelectTrigger className={fieldErrors.region ? "border-red-500 ring-1 ring-red-500" : ""}>
+                      <SelectValue placeholder="اختر المنطقة" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {serviceRegions.filter((region) => region.isActive).map((region) => (
+                        <SelectItem key={region.id} value={String(region.id)}>{region.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {fieldErrors.region && (
+                    <p className="text-xs text-red-600 dark:text-red-400">{fieldErrors.region}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>المدينة الرئيسية <span className="text-red-500">*</span></Label>
+                  <Select value={citySelectVal} onValueChange={handleCityChange} disabled={!regionSelectVal} required>
+                    <SelectTrigger className={fieldErrors.city ? "border-red-500 ring-1 ring-red-500" : ""}>
+                      <SelectValue placeholder={regionSelectVal ? "اختر المدينة الرئيسية" : "اختر المنطقة أولاً"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {serviceCities.filter((city) => city.isActive).map((city) => (
+                        <SelectItem key={city.id} value={city.name}>{city.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {fieldErrors.city && (
+                    <p className="text-xs text-red-600 dark:text-red-400">{fieldErrors.city}</p>
+                  )}
+                </div>
+              </div>
+              {citySelectVal === "__other__" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="customCity">
+                    اسم المدينة المخصصة <span className="text-red-500">*</span>
+                  </Label>
+                  <Input
+                    id="customCity"
+                    placeholder="اكتب اسم المدينة"
+                    value={customCity}
+                    onChange={(e) => handleCustomCityChange(e.target.value)}
+                    className={fieldErrors.city ? "border-red-500 ring-1 ring-red-500" : ""}
+                    autoFocus
+                  />
+                </div>
+              )}
+
+            </motion.div>
 
             {/* ── Section 2: Coverage Tags ─────────────────────────── */}
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }}
@@ -1155,6 +1197,9 @@ export default function AddServiceProvider() {
               </div>
             </motion.div>
 
+            </>}
+
+            {step === 3 && <>
             {/* ── Section 3: Custom Features (Other) ──────────────── */}
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
               className="bg-card border border-border rounded-2xl p-6 space-y-4">
@@ -1376,12 +1421,47 @@ export default function AddServiceProvider() {
                 <p className="mt-2 text-xs text-muted-foreground">يرجى رفع فيديو بدون خلفية موسيقية</p>
               </div>
 
+              {(fieldErrors.logoUrl || fieldErrors.videoUrl) && (
+                <p className="text-sm text-red-600 dark:text-red-400 flex items-center gap-1.5">
+                  <X className="w-4 h-4 shrink-0" />
+                  {fieldErrors.logoUrl ?? fieldErrors.videoUrl}
+                </p>
+              )}
               {uploadError && (
                 <p className="text-sm text-red-600 dark:text-red-400 flex items-center gap-1.5">
                   <X className="w-4 h-4 shrink-0" />
                   {uploadError}
                 </p>
               )}
+            </motion.div>
+
+            </>}
+
+            {step === 4 && <>
+            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
+              className="bg-card border border-border rounded-2xl p-6 space-y-3" data-testid="card-service-review">
+              <h2 className="text-lg font-bold text-[#734f36] pb-3 border-b border-border flex items-center gap-2">
+                <CheckCircle className="w-5 h-5 text-primary" />
+                مراجعة البيانات
+              </h2>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+                {[
+                  ["اسم النشاط", form.businessName.trim()],
+                  ["الفئة", form.category === "other" ? customCategory.trim() : arabicServiceCategoryLabel(orderedServiceCategories.find((c) => c.key === form.category)?.labelAr ?? form.category)],
+                  ["المنطقة", selectedRegion?.name ?? ""],
+                  ["المدينة", selectedPrimaryCity],
+                  ["رقم واتساب", toAr(form.whatsappNumber)],
+                  ["وحدة التسعير", pricingUnitOptions.find((o) => o.value === form.pricingUnit)?.label ?? ""],
+                  ["نطاق الخدمة", coverageAll ? ALL_KINGDOM_COVERAGE : `${toAr(resolveLocation().resolvedCoverageTags.length)} مدينة`],
+                  ["الوسائط", `${toAr(gallery.filter((p) => p.url && p.url !== "error").length)} صور${video ? " وفيديو" : ""}${logo ? " وشعار" : ""}`],
+                ].map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-3 border-b border-border/60 py-1.5">
+                    <dt className="text-muted-foreground">{k}</dt>
+                    <dd className="font-semibold text-foreground text-left truncate">{v || "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="text-xs text-muted-foreground">يمكنك الرجوع لأي خطوة لتعديل البيانات دون فقدان ما أدخلته.</p>
             </motion.div>
 
             {/* ── Section 6: Legal Declaration ─────────────────────── */}
@@ -1402,11 +1482,16 @@ export default function AddServiceProvider() {
                   أقر بأنني المالك أو المفوض الرسمي لهذه الخدمة، وأتحمل المسؤولية القانونية الكاملة عن صحة البيانات المذكورة، وأوافق على شروط وسياسات منصة تكيّة.
                 </span>
               </label>
+              {fieldErrors.legalAccepted && (
+                <p className="mt-2 text-xs text-red-600 dark:text-red-400">{fieldErrors.legalAccepted}</p>
+              )}
             </motion.div>
+            </>}
 
             {/* ── Submit ───────────────────────────────────────────── */}
             {submitError && (
               <motion.div
+                role="alert"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 rounded-xl px-4 py-3 text-red-700 dark:text-red-400 text-sm flex items-center gap-2"
@@ -1430,18 +1515,34 @@ export default function AddServiceProvider() {
               </Button>
             )}
 
-            <Button
-              type="submit"
-              size="lg"
-              className="w-full text-base font-bold py-6 rounded-2xl"
-              disabled={!canSubmit || (!editSubmissionId && isAuthenticated && planLimitsLoading)}
-            >
-              {isSubmitting ? (
-                <><Loader2 className="w-5 h-5 me-2 animate-spin" />جارٍ الإرسال...</>
+            <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+              {step > 1 ? (
+                <Button type="button" variant="outline" onClick={goBack} disabled={isSubmitting} className="h-11 px-5 gap-2" data-testid="button-wizard-back">
+                  <ArrowRight className="w-4 h-4" /> السابق
+                </Button>
+              ) : <div className="hidden sm:block" />}
+              {step < SERVICE_WIZARD_TOTAL ? (
+                <Button type="button" onClick={goNext} className="h-11 px-8 gap-2" data-testid="button-wizard-next">
+                  التالي <ArrowLeft className="w-4 h-4" />
+                </Button>
               ) : (
-                <><CheckCircle className="w-5 h-5 me-2" />إرسال الطلب للمراجعة</>
+                <Button
+                  type="submit"
+                  size="lg"
+                  className="min-w-0 flex-1 whitespace-normal text-base font-bold py-6 rounded-2xl"
+                  disabled={!canSubmit || (!editSubmissionId && isAuthenticated && planLimitsLoading)}
+                  data-testid="button-submit-service"
+                >
+                  {isSubmitting ? (
+                    <><Loader2 className="w-5 h-5 me-2 animate-spin" />جارٍ الإرسال...</>
+                  ) : (isUploadingLogo || isUploadingGallery || isUploadingVideo || gallery.some((p) => p.url === "")) ? (
+                    <><Loader2 className="w-5 h-5 me-2 animate-spin" />انتظر اكتمال رفع الملفات...</>
+                  ) : (
+                    <><CheckCircle className="w-5 h-5 me-2" />إرسال الطلب للمراجعة</>
+                  )}
+                </Button>
               )}
-            </Button>
+            </div>
           </form>
         </div>
       </main>
