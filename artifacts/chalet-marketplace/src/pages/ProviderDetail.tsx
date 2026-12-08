@@ -29,6 +29,8 @@ interface ServiceProvider {
   customFeatureTags: string[];
   isActive: boolean;
   createdAt: string;
+  isAdminPreview?: boolean;
+  previewStatus?: string;
 }
 
 interface ServiceCatItem {
@@ -42,11 +44,14 @@ export default function ProviderDetail() {
   const [, setLocation] = useLocation();
   const [photoIdx, setPhotoIdx] = useState(0);
   const [captionVisible, setCaptionVisible] = useState(true);
+  const previewSource = new URLSearchParams(window.location.search).get("source");
+  const isSubmissionPreview = previewSource === "submission";
 
   const { data: provider, isLoading, isError } = useQuery<ServiceProvider>({
-    queryKey: ["provider", params?.id],
+    queryKey: ["provider", params?.id, previewSource ?? "provider"],
     queryFn: async () => {
-      const r = await fetch(`${BASE}/api/providers/${params?.id}`, { credentials: "include" });
+      const qs = isSubmissionPreview ? "?source=submission" : "";
+      const r = await fetch(`${BASE}/api/providers/${params?.id}${qs}`, { credentials: "include" });
       if (!r.ok) throw new Error("مزود الخدمة غير موجود");
       return r.json();
     },
@@ -113,6 +118,13 @@ export default function ProviderDetail() {
       <Navbar />
 
       <main className="flex-1 pb-24 lg:pb-12">
+        {provider.isAdminPreview && (
+          <div className="bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/60">
+            <div className="container mx-auto px-4 py-2.5 text-xs sm:text-sm text-amber-900 dark:text-amber-200 font-medium text-center">
+              معاينة إدارية — هذه الخدمة قيد المراجعة أو غير مفعّلة للعامة حالياً
+            </div>
+          </div>
+        )}
         {/* Back */}
         <div className="container mx-auto px-4 pt-4 pb-1">
           <button
@@ -358,9 +370,11 @@ export default function ProviderDetail() {
         </a>
       </div>
 
-      <div className="container mx-auto max-w-6xl px-4 pb-10">
-        <PublicServiceCatalog providerId={provider.id} />
-      </div>
+      {!isSubmissionPreview && (
+        <div className="container mx-auto max-w-6xl px-4 pb-10">
+          <PublicServiceCatalog providerId={provider.id} />
+        </div>
+      )}
       <Footer />
     </div>
   );

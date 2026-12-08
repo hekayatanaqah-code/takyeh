@@ -33,12 +33,19 @@ export default function ServiceDetail() {
   const [, setLocation] = useLocation();
   const [photoIdx, setPhotoIdx] = useState(0);
 
-  const { data: service, isLoading, isError } = useQuery<ExternalService>({
+  const { data: service, isLoading, isError } = useQuery<ExternalService | null>({
     queryKey: ["service", params?.id],
     queryFn: async () => {
       const r = await fetch(`${BASE}/api/services/${params?.id}`, { credentials: "include" });
-      if (!r.ok) throw new Error("الخدمة غير موجودة");
-      return r.json();
+      if (r.ok) return r.json();
+      if (r.status === 404 && params?.id) {
+        const providerRes = await fetch(`${BASE}/api/providers/${params.id}`, { credentials: "include" });
+        if (providerRes.ok) {
+          setLocation(`/providers/${params.id}`, { replace: true });
+          return null;
+        }
+      }
+      throw new Error("الخدمة غير موجودة");
     },
     enabled: !!params?.id,
   });

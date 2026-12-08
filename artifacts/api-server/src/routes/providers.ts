@@ -8,6 +8,7 @@ import { isArabicServiceCategoryName } from "../lib/service-category-names";
 import { CreateServiceCityRequestBody } from "@workspace/api-zod";
 import { CityRequestError, createCityRequest } from "../lib/service-city-requests";
 import { includeOwnerActivityKind } from "../lib/owner-activity-registration";
+import { isAdminPreviewRequest } from "../lib/admin-preview-auth";
 import { db } from "@workspace/db";
 import {
   serviceProviderSubmissionsTable,
@@ -200,9 +201,17 @@ router.post("/service-contract/:appointmentId/sign", async (req, res) => {
 router.get("/:providerId/catalog", async (req, res) => {
   const id = Number(req.params.providerId);
   if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) return res.status(400).json({ error: "معرّف الخدمة غير صالح" });
-  const [provider] = await db.select({ id: serviceProvidersTable.id, ownerId: serviceProvidersTable.ownerId })
-    .from(serviceProvidersTable).where(and(eq(serviceProvidersTable.id, id), eq(serviceProvidersTable.isActive, true))).limit(1);
-  if (!provider || !provider.ownerId || !(await activeInventoryOwnerIds([provider.ownerId])).has(provider.ownerId)) {
+  const adminPreview = await isAdminPreviewRequest(req);
+  const [provider] = await db.select({
+    id: serviceProvidersTable.id,
+    ownerId: serviceProvidersTable.ownerId,
+    isActive: serviceProvidersTable.isActive,
+  })
+    .from(serviceProvidersTable)
+    .where(eq(serviceProvidersTable.id, id))
+    .limit(1);
+  if (!provider) return res.status(404).json({ error: "الخدمة غير متاحة" });
+  if (!adminPreview && (!provider.isActive || !provider.ownerId || !(await activeInventoryOwnerIds([provider.ownerId])).has(provider.ownerId))) {
     return res.status(404).json({ error: "الخدمة غير متاحة" });
   }
   return res.json(await getPublicCatalog(id));
@@ -280,18 +289,78 @@ router.get("/global-seasons", requireAuth, async (_req: any, res) => {
   return res.json(rows);
 });
 
-/* ── Public: single provider ──────────────────────── */
+/* ── Public / Admin preview: single provider ──────── */
 router.get("/:id", async (req, res) => {
   const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) {
+    return res.status(404).json({ error: "مزود الخدمة غير موجود" });
+  }
+
+  const adminPreview = await isAdminPreviewRequest(req);
+  const formatSubmissionPreview = (sub: typeof serviceProviderSubmissionsTable.$inferSelect) => ({
+    id: sub.id,
+    submissionId: sub.id,
+    ownerId: sub.ownerId,
+    businessName: sub.businessName,
+    category: sub.category,
+    city: sub.city,
+    descriptionAr: sub.descriptionAr ?? null,
+    whatsappNumber: sub.whatsappNumber,
+    logoUrl: sub.logoUrl ?? null,
+    galleryPhotos: sub.galleryPhotos ?? [],
+    videoUrl: sub.videoUrl ?? null,
+    yearsOfExperience: sub.yearsOfExperience ?? null,
+    coverageTags: sub.coverageTags ?? [],
+    customFeatureTags: sub.customFeatureTags ?? [],
+    isActive: sub.status === "approved",
+    createdAt: sub.createdAt,
+    isAdminPreview: true,
+    previewStatus: sub.status,
+  });
+
+  if (req.query.source === "submission") {
+    if (!adminPreview) return res.status(404).json({ error: "مزود الخدمة غير موجود" });
+    const [sub] = await db
+      .select()
+      .from(serviceProviderSubmissionsTable)
+      .where(eq(serviceProviderSubmissionsTable.id, id))
+      .limit(1);
+    if (!sub) return res.status(404).json({ error: "مزود الخدمة غير موجود" });
+    return res.json(formatSubmissionPreview(sub));
+  }
+
   const [provider] = await db
     .select()
     .from(serviceProvidersTable)
-    .where(eq(serviceProvidersTable.id, id));
+    .where(eq(serviceProvidersTable.id, id))
+    .limit(1);
 
-  if (!provider || !provider.ownerId || !(await activeInventoryOwnerIds([provider.ownerId])).has(provider.ownerId)) {
+  if (provider) {
+    const ownerActive = !!provider.ownerId && (await activeInventoryOwnerIds([provider.ownerId])).has(provider.ownerId);
+    const publiclyVisible = provider.isActive !== false && ownerActive;
+    if (publiclyVisible) {
+      return res.json(provider);
+    }
+    if (adminPreview) {
+      return res.json({
+        ...provider,
+        isAdminPreview: true,
+        previewStatus: provider.isActive === false ? "inactive" : "owner_inactive",
+      });
+    }
     return res.status(404).json({ error: "مزود الخدمة غير موجود" });
   }
-  return res.json(provider);
+
+  if (adminPreview) {
+    const [sub] = await db
+      .select()
+      .from(serviceProviderSubmissionsTable)
+      .where(eq(serviceProviderSubmissionsTable.id, id))
+      .limit(1);
+    if (sub) return res.json(formatSubmissionPreview(sub));
+  }
+
+  return res.status(404).json({ error: "مزود الخدمة غير موجود" });
 });
 
 /* ── Owner: submit new provider application ────────── */

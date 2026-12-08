@@ -1373,6 +1373,14 @@ router.get("/owners", async (_req, res) => {
     }
   }
 
+  const allServiceSubmissionRows = await db
+    .select({
+      id: serviceProviderSubmissionsTable.id,
+      ownerId: serviceProviderSubmissionsTable.ownerId,
+    })
+    .from(serviceProviderSubmissionsTable)
+    .orderBy(serviceProviderSubmissionsTable.createdAt);
+
   const appRows = await db.execute<{
     id: number; full_name: string; phone: string; email: string | null; created_at: string;
     user_id: string | null; deleted_at: string | null;
@@ -1465,6 +1473,7 @@ router.get("/owners", async (_req, res) => {
     location: string;
     district?: string;
     publicId?: number;
+    submissionId?: number;
     createdAt: Date;
   };
   type OwnerAccumulator = {
@@ -1526,8 +1535,19 @@ router.get("/owners", async (_req, res) => {
       region: row.region ?? "",
       location: row.city,
       publicId: serviceIdBySubmission.get(row.submissionId),
+      submissionId: row.submissionId,
       createdAt: row.createdAt,
     });
+  }
+
+  const fallbackServiceSubmissionByOwner = new Map<string, number>();
+  for (const row of allServiceSubmissionRows) {
+    if (!row.ownerId) continue;
+    const ownerId = ownerAliases.get(row.ownerId) ?? row.ownerId;
+    if (deletedOwnerIds.has(ownerId)) continue;
+    if (!fallbackServiceSubmissionByOwner.has(ownerId)) {
+      fallbackServiceSubmissionByOwner.set(ownerId, row.id);
+    }
   }
 
   const countCategories = (assets: OwnerAsset[]) => {
@@ -1578,6 +1598,7 @@ router.get("/owners", async (_req, res) => {
       primaryService: primaryService?.name ?? "—",
       primaryPropertyId: primaryProperty?.publicId ?? null,
       primaryServiceId: primaryService?.publicId ?? null,
+      primaryServiceSubmissionId: primaryService?.submissionId ?? fallbackServiceSubmissionByOwner.get(owner.ownerId) ?? null,
       messageCount: supportCountByOwnerId.get(owner.ownerId) ?? 0,
       hasMessages: (supportCountByOwnerId.get(owner.ownerId) ?? 0) > 0,
       whatsappNumber: app?.phone || owner.whatsappNumber,

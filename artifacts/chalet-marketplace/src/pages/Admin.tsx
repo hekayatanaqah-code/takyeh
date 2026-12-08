@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { ServiceCityRequestsTab } from "@/pages/admin/ServiceCityRequestsTab";
 import { AdminProfile } from "@/components/admin/AdminProfile";
 import { arabicServiceCategoryLabel } from "@/lib/serviceCategoryLabel";
+import { resolveOwnerPreviewLink } from "@/lib/ownerPreviewLink";
 import { refreshCatalogsAfterWrite } from "@/lib/query-client";
 import { matchesOwnerDirectoryTab, ownerWhatsAppUrl, type OwnerDirectoryTab } from "@/lib/owner-directory";
 import { PartnerAccountActions, PhotographerAccounts } from "@/components/admin/PartnerAccounts";
@@ -215,6 +216,7 @@ interface Owner {
   primaryService: string;
   primaryPropertyId: number | null;
   primaryServiceId: number | null;
+  primaryServiceSubmissionId?: number | null;
   messageCount: number;
   hasMessages: boolean;
   whatsappNumber: string;
@@ -2501,24 +2503,24 @@ function OwnersTab({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) {
                       className="h-8 text-xs text-red-400 hover:text-red-300 hover:bg-red-900/20" title="حذف المالك نهائياً">
                       <Trash2 className="w-4 h-4" />
                     </Button>
-                    {(owner.primaryPropertyId || owner.primaryServiceId) && (
-                      <Button asChild variant="ghost" size="sm"
-                        className="h-8 px-2 text-xs text-blue-400 hover:text-blue-300 hover:bg-blue-900/20"
-                        title={owner.primaryPropertyId ? "معاينة العقار كما يراه العملاء" : "عرض تفاصيل الخدمة كما يراها العملاء"}>
-                        <a
-                          href={owner.primaryPropertyId
-                            ? `${BASE}/chalets/${owner.primaryPropertyId}`
-                            : `${BASE}/services/${owner.primaryServiceId}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <Eye className="w-4 h-4" />
-                          <span className="mr-1">
-                            {owner.primaryPropertyId ? "معاينة العقار" : "عرض التفاصيل"}
-                          </span>
-                        </a>
-                      </Button>
-                    )}
+                    {(() => {
+                      const preview = resolveOwnerPreviewLink(owner, BASE);
+                      if (!preview) return null;
+                      return (
+                        <Button asChild variant="ghost" size="sm"
+                          className="h-8 px-2 text-xs text-blue-400 hover:text-blue-300 hover:bg-blue-900/20"
+                          title={preview.title}>
+                          <a
+                            href={preview.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <Eye className="w-4 h-4" />
+                            <span className="mr-1">{preview.label}</span>
+                          </a>
+                        </Button>
+                      );
+                    })()}
                   </div>
                 </TableCell>
               </TableRow>

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
+import { isAdminPreviewRequest } from "../lib/admin-preview-auth";
 import { ownerAccountLinksTable, ownerSubscriptionsTable } from "@workspace/db/schema";
 import { inArray, or, sql } from "drizzle-orm";
 import { sqlCurrentSchema,sqlText,sqlBoolean } from "@workspace/db/sql-expressions";
@@ -126,12 +127,16 @@ router.get("/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: "الخدمة غير موجودة" });
 
+  const adminPreview = await isAdminPreviewRequest(req);
   const hasOwnerColumn = await hasExternalServiceOwnerColumn();
   const [service] = await getExternalServices(hasOwnerColumn, id);
-  if (!service || !service.isActive) return res.status(404).json({ error: "الخدمة غير موجودة" });
-  if (hasOwnerColumn && service.ownerId &&
-    !(await activeOwnerIds([service.ownerId])).has(service.ownerId)) {
-    return res.status(404).json({ error: "الخدمة غير موجودة" });
+  if (!service) return res.status(404).json({ error: "الخدمة غير موجودة" });
+  if (!adminPreview) {
+    if (!service.isActive) return res.status(404).json({ error: "الخدمة غير موجودة" });
+    if (hasOwnerColumn && service.ownerId &&
+      !(await activeOwnerIds([service.ownerId])).has(service.ownerId)) {
+      return res.status(404).json({ error: "الخدمة غير موجودة" });
+    }
   }
   return res.json(service);
 });
