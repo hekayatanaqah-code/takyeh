@@ -1,16 +1,72 @@
 /** Observe API requests; only failed, read-only requests may be retried once after recovery. */
+export type ServiceOutageKind = null | "maintenance" | "unavailable";
+
 export type ConnectionSnapshot = {
   online: boolean;
   poor: boolean;
+  outage: ServiceOutageKind;
   oldestRequest: number | null;
   recovered: number;
 };
+
+const OUTAGE_CODES = new Set([
+  "MAINTENANCE_MODE",
+  "BACKEND_UNAVAILABLE",
+  "BACKEND_STARTING",
+  "DATABASE_UNAVAILABLE",
+  "SERVICE_UNAVAILABLE",
+  "INTERNAL_SERVER_ERROR",
+]);
+
+const CORE_READ_PATTERN = /\/(?:page-content|chalets|services|categories|service-categories|regions|cities|providers|seasons)(?:\/|$)/;
+
+/**
+ * Distinguish true server/DB outages or maintenance mode from feature-specific 503s
+ * (such as unconfigured SMTP or WhatsApp templates on a single action).
+ */
+export async function classifyOutageResponse(
+  response: Response,
+  path: string,
+  method: string,
+): Promise<ServiceOutageKind> {
+  const status = response.status;
+  if (status < 500) return null;
+
+  const explicit = response.headers.get("x-takyeh-status")?.toLowerCase();
+  if (explicit === "maintenance") return "maintenance";
+  if (explicit === "unavailable") return "unavailable";
+
+  if (status === 502 || status === 504) return "unavailable";
+
+  if (status === 500 || status === 503) {
+    const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+    if (contentType && !contentType.includes("json")) {
+      return "unavailable";
+    }
+    if (contentType.includes("json")) {
+      try {
+        const body = (await response.clone().json()) as { code?: unknown };
+        if (typeof body?.code === "string") {
+          if (body.code === "MAINTENANCE_MODE") return "maintenance";
+          if (OUTAGE_CODES.has(body.code)) return "unavailable";
+        }
+      } catch {
+        return "unavailable";
+      }
+    }
+    if ((method === "GET" || method === "HEAD") && CORE_READ_PATTERN.test(path)) {
+      return "unavailable";
+    }
+  }
+
+  return null;
+}
 
 export class ConnectionMonitor {
   private listeners = new Set<() => void>();
   private requests = new Map<symbol, number>();
   private probing = false;
-  private state: ConnectionSnapshot = { online: true, poor: false, oldestRequest: null, recovered: 0 };
+  private state: ConnectionSnapshot = { online: true, poor: false, outage: null, oldestRequest: null, recovered: 0 };
 
   constructor(
     private nativeFetch: typeof fetch,
@@ -67,7 +123,14 @@ export class ConnectionMonitor {
     this.update({ oldestRequest: this.requests.size ? Math.min(...this.requests.values()) : null });
     try {
       // HTTP errors (including 401/403/500) are not evidence of lost internet.
-      return await this.nativeFetch(input, init);
+      const response = await this.nativeFetch(input, init);
+      if (response.status >= 500) {
+        const outage = await classifyOutageResponse(response, path, method);
+        if (outage) this.update({ outage });
+      } else if (this.state.outage !== null && response.ok) {
+        this.update({ outage: null });
+      }
+      return response;
     } catch (error) {
       const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
       if (!signal?.aborted && !(error instanceof Error && error.name === "AbortError")) {
@@ -109,7 +172,8 @@ export class ConnectionMonitor {
       if (!this.state.online) return;
       const poor = !response.ok || this.now() - started > 2500;
       const restored = !poor && this.state.poor;
-      this.update({ poor, recovered: this.state.recovered + (restored ? 1 : 0) });
+      const nextOutage = response.ok ? null : this.state.outage;
+      this.update({ poor, outage: nextOutage, recovered: this.state.recovered + (restored ? 1 : 0) });
     } catch {
       this.update({ poor: true });
     } finally {

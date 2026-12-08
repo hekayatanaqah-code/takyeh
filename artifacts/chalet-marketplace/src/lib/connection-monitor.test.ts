@@ -155,3 +155,40 @@ test("a cancelled recovery wait does not send another request", async () => {
   await assert.rejects(pending, error => error instanceof Error && error.name === "AbortError");
   assert.equal(calls, 1);
 });
+test("maintenance and database outages trigger the outage state without misclassifying feature 503s", async () => {
+  const maintMonitor = new ConnectionMonitor(async () => new Response(
+    JSON.stringify({ code: "MAINTENANCE_MODE", error: "صيانة" }),
+    { status: 503, headers: { "content-type": "application/json", "x-takyeh-status": "maintenance" } },
+  ), API);
+  const maintRes = await maintMonitor.fetch(`${API}/page-content`);
+  assert.equal(maintRes.status, 503);
+  assert.equal(maintMonitor.getSnapshot().outage, "maintenance");
+  assert.equal(maintMonitor.getSnapshot().poor, false);
+
+  const dbMonitor = new ConnectionMonitor(async () => new Response(
+    JSON.stringify({ code: "DATABASE_UNAVAILABLE", error: "تعطل" }),
+    { status: 503, headers: { "content-type": "application/json" } },
+  ), API);
+  await dbMonitor.fetch(`${API}/chalets`);
+  assert.equal(dbMonitor.getSnapshot().outage, "unavailable");
+
+  const featureMonitor = new ConnectionMonitor(async () => new Response(
+    JSON.stringify({ error: "تعذر إرسال دعوة واتساب" }),
+    { status: 503, headers: { "content-type": "application/json" } },
+  ), API);
+  await featureMonitor.fetch(`${API}/owner/staff`, { method: "POST", body: "{}" });
+  assert.equal(featureMonitor.getSnapshot().outage, null);
+});
+test("core public read 500s and HTML 502/503 proxy pages trigger outage and recover when healthy", async () => {
+  let broken = true;
+  const monitor = new ConnectionMonitor(async input => {
+    if (String(input).endsWith("/healthz")) return new Response('{"status":"ok"}', { status: 200 });
+    if (broken) return new Response("<html>502 Bad Gateway</html>", { status: 502, headers: { "content-type": "text/html" } });
+    return new Response('{"cities":[]}', { status: 200, headers: { "content-type": "application/json" } });
+  }, API);
+  await monitor.fetch(`${API}/cities`);
+  assert.equal(monitor.getSnapshot().outage, "unavailable");
+  broken = false;
+  await monitor.probe();
+  assert.equal(monitor.getSnapshot().outage, null);
+});

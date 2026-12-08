@@ -3,6 +3,7 @@ import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
 import { getConnectionMonitor } from "@/lib/connection-monitor";
 import BrandLoadingScreen from "@/components/BrandLoadingScreen";
+import MaintenanceScreen from "@/components/MaintenanceScreen";
 
 const FALLBACK_LOGO = `${import.meta.env.BASE_URL}images/splash-logo.webp`;
 
@@ -58,6 +59,7 @@ export default function AppStatus() {
     return () => clearTimeout(timer);
   }, [client, state.recovered]);
 
+  const outage = state.outage !== null;
   const connecting = !state.online || state.poor;
   const slow = state.oldestRequest !== null && now - state.oldestRequest > 1200;
   const loading = booting || slow || reading;
@@ -66,7 +68,7 @@ export default function AppStatus() {
 
   useEffect(() => {
     const root = document.getElementById("root");
-    if (!root || !(connecting || loading)) return;
+    if (!root || !(outage || connecting || loading)) return;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     root.inert = true;
     root.setAttribute("aria-busy", "true");
@@ -75,15 +77,16 @@ export default function AppStatus() {
       root.removeAttribute("aria-busy");
       if (focused?.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true });
     };
-  }, [connecting, loading]);
+  }, [outage, connecting, loading]);
 
   return createPortal(<>
-    {(connecting || loading) && <BrandLoadingScreen logo={logo} connecting={connecting}
+    {outage && <MaintenanceScreen overlay />}
+    {!outage && (connecting || loading) && <BrandLoadingScreen logo={logo} connecting={connecting}
       testId={connecting ? "connection-overlay" : "loading-overlay"}
       message={connecting ? "جاري الاتصال... يرجى التأكد من شبكة الإنترنت" : "جارٍ التحميل..."}>
       {connecting && <small>سنعاود الاتصال تلقائياً، يمكنك إبقاء هذه الصفحة مفتوحة.</small>}
     </BrandLoadingScreen>}
-    {restored && !connecting && <div className="takyah-connection-restored" role="status" dir="rtl"
+    {!outage && restored && !connecting && <div className="takyah-connection-restored" role="status" dir="rtl"
       data-testid="connection-restored">تم استعادة الاتصال</div>}
   </>, document.body);
 }

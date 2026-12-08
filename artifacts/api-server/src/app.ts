@@ -7,6 +7,7 @@ import { logger } from "./lib/logger";
 import { authMiddleware } from "./middlewares/authMiddleware";
 import { attachFrontend } from "./lib/frontend-static";
 import { localStorageIngress } from "#storage-ingress";
+import { maintenanceApiMiddleware, serverErrorHandler } from "./lib/maintenance";
 
 const app: Express = express();
 app.set("trust proxy", 1);
@@ -48,6 +49,7 @@ if (process.env.NODE_ENV !== "production") {
   });
 }
 
+app.use("/api", maintenanceApiMiddleware);
 app.use("/api", router);
 
 // Explicitly opt in when deploying frontend + API in one Node.js service.
@@ -55,5 +57,7 @@ app.use("/api", router);
 if (process.env.FRONTEND_DIST_DIR) {
   attachFrontend(app, process.env.FRONTEND_DIST_DIR);
 }
+
+app.use(serverErrorHandler);
 
 export default app;

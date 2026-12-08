@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const workspace = fileURLToPath(new URL("../", import.meta.url));
-async function fixture(failed = false, frontendDirectory = "dist") {
+async function fixture(failed = false, frontendDirectory = "dist", extraEnv = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), "takyeh-cloud-"));
   await mkdir(path.join(directory, "artifacts/api-server/dist-cloud"), { recursive: true });
   await mkdir(path.join(directory, frontendDirectory), { recursive: true });
@@ -35,14 +35,16 @@ async function fixture(failed = false, frontendDirectory = "dist") {
     cwd: tmpdir(), env: {
       PATH: process.env.PATH, PORT: String(port),
       ...(frontendDirectory === "dist" ? {} : { FRONTEND_DIST_DIR: frontendDirectory }),
+      ...extraEnv,
     }, stdio: ["ignore", "pipe", "pipe"],
   });
   let logs = ""; child.stdout.on("data", data => { logs += data; }); child.stderr.on("data", data => { logs += data; });
   const base = "http://127.0.0.1:" + port;
+  const expectedStatus = extraEnv.MAINTENANCE_MODE ? "maintenance" : (failed ? "failed" : "ready");
   for (let i = 0; i < 100; i++) {
     try {
       const status = await (await fetch(base + "/healthz")).json();
-      if (status.status === (failed ? "failed" : "ready")) return { directory, child, base, logs: () => logs };
+      if (status.status === expectedStatus) return { directory, child, base, logs: () => logs };
     } catch (_) {}
     await new Promise(resolve => setTimeout(resolve, 50));
   }
@@ -85,14 +87,35 @@ test("an explicit frontend directory override still serves SPA and assets", asyn
     assert.equal((await fetch(item.base + "/app.js")).status, 200);
   } finally { await cleanup(item); }
 });
-test("cloud backend failure leaves public frontend available and readiness honestly fails", async () => {
+test("cloud backend failure serves the maintenance page with 503 and readiness honestly fails", async () => {
   const item = await fixture(true);
   try {
-    assert.equal((await fetch(item.base + "/")).status, 200);
+    const page = await fetch(item.base + "/");
+    assert.equal(page.status, 503);
+    assert.equal(page.headers.get("x-takyeh-status"), "unavailable");
+    const html = await page.text();
+    assert.match(html, /splash-logo\.webp/);
+    assert.match(html, /نواجه حالياً مشكلة مؤقتة أو صيانة في النظام/);
+    assert.equal((await fetch(item.base + "/app.js")).status, 200);
     assert.equal((await fetch(item.base + "/readyz")).status, 503);
     const api = await fetch(item.base + "/api/test");
     assert.equal(api.status, 503);
     assert.equal((await api.json()).code, "BACKEND_UNAVAILABLE");
     assert.doesNotMatch(item.logs(), /private fixture/);
+  } finally { await cleanup(item); }
+});
+test("maintenance mode serves the standalone Arabic maintenance page and 503 API status", async () => {
+  const item = await fixture(false, "dist", { MAINTENANCE_MODE: "true" });
+  try {
+    assert.equal((await fetch(item.base + "/healthz")).status, 200);
+    assert.equal((await fetch(item.base + "/readyz")).status, 503);
+    const page = await fetch(item.base + "/");
+    assert.equal(page.status, 503);
+    assert.equal(page.headers.get("x-takyeh-status"), "maintenance");
+    assert.match(await page.text(), /إعادة المحاولة/);
+    assert.equal((await fetch(item.base + "/app.js")).status, 200);
+    const api = await fetch(item.base + "/api/page-content");
+    assert.equal(api.status, 503);
+    assert.equal((await api.json()).code, "MAINTENANCE_MODE");
   } finally { await cleanup(item); }
 });
