@@ -10,12 +10,12 @@ import { SeasonDaysCalendar } from "@/components/seasons/SeasonDaysCalendar";
 import { selectSeasonRange } from "@/lib/season-day-range";
 import { RiyalIcon } from "@/components/icons/RiyalIcon";
 import {
-  PERIOD_LABELS, SEASON_MAX_DATES, type SeasonPeriod,
+  DEFAULT_SEASON_PERIOD, PERIOD_SHORT_LABELS, SEASON_MAX_DATES, SEASON_PERIODS, type SeasonPeriod,
   arNum, buildSeasonEnquiry, dualDate, dualRange, groupContiguousDates,
   propertyDayHref, seasonToday, toggleSeasonDate, whatsappHref,
 } from "@/lib/season-selection";
 
-const PERIODS: SeasonPeriod[] = ["full_day", "morning", "evening"];
+const PERIODS: SeasonPeriod[] = SEASON_PERIODS;
 
 function Price({ value, className = "" }: { value: number; className?: string }) {
   return (
@@ -67,7 +67,12 @@ function ResultCard({ result, season, dates, period }: { result: MarketplaceSeas
           </div>
           <div className="text-left">
             {result.price != null ? (
-              <Price value={result.price} className="text-xl font-extrabold text-primary" />
+              <div className="inline-flex items-center gap-1.5 text-xl font-extrabold text-primary" data-testid={`text-result-price-${result.id}`}>
+                <Price value={result.price} />
+                {isProperty && (
+                  <span className="text-sm font-bold text-primary/90">- {PERIOD_SHORT_LABELS[period]}</span>
+                )}
+              </div>
             ) : (
               <span className="text-sm font-semibold text-muted-foreground">السعر عند التواصل</span>
             )}
@@ -84,6 +89,7 @@ function ResultCard({ result, season, dates, period }: { result: MarketplaceSeas
                   <span className="font-semibold text-foreground">{d.hijri}</span>
                   <span className="mx-1 text-muted-foreground">·</span>
                   <Price value={dp.price} className="font-bold text-foreground" />
+                  {isProperty && <span className="mr-1 font-semibold text-muted-foreground">- {PERIOD_SHORT_LABELS[period]}</span>}
                   {dp.basePrice !== dp.price && (
                     <span className="mr-1 text-muted-foreground line-through"><Price value={dp.basePrice} /></span>
                   )}
@@ -149,7 +155,7 @@ export default function SeasonDetail() {
   const season = seasonsQuery.data?.find((s) => s.id === seasonId);
 
   const [dates, setDates] = useState<string[]>([]);
-  const [period, setPeriod] = useState<SeasonPeriod>("full_day");
+  const [period, setPeriod] = useState<SeasonPeriod>(DEFAULT_SEASON_PERIOD);
   const [mode, setMode] = useState<"hijri" | "gregorian">("hijri");
   const [limitHit, setLimitHit] = useState(false);
   const [selectionMode, setSelectionMode] = useState<"single" | "multiple">("single");
@@ -165,7 +171,7 @@ export default function SeasonDetail() {
   const start = season?.startDate.slice(0, 10) ?? "";
   const end = season?.endDate.slice(0, 10) ?? "";
 
-  useEffect(() => { setDates([]); setRangeAnchor(null); setLimitHit(false); setRegion(""); setCity(""); setSelectionMode("single"); }, [seasonId]);
+  useEffect(() => { setDates([]); setPeriod(DEFAULT_SEASON_PERIOD); setRangeAnchor(null); setLimitHit(false); setRegion(""); setCity(""); setSelectionMode("single"); }, [seasonId]);
   useEffect(() => {
     if (!season) return;
     if (region && !season.locations.some(location => location.region === region)) { setRegion(""); setCity(""); }
@@ -299,7 +305,7 @@ export default function SeasonDetail() {
                         <button key={p} type="button" role="radio" aria-checked={period === p} onClick={() => setPeriod(p)}
                           className={`min-h-10 rounded-lg px-2 text-xs font-bold transition-colors ${period === p ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                           data-testid={`button-period-${p}`}>
-                          {PERIOD_LABELS[p]}
+                          {PERIOD_SHORT_LABELS[p]}
                         </button>
                       ))}
                     </div>
@@ -337,10 +343,27 @@ export default function SeasonDetail() {
                 </aside>
 
                 <section aria-live="polite" aria-label="نتائج الموسم">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-foreground">الفترة المختارة:</span>
+                      <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-extrabold text-primary" data-testid="text-selected-period">
+                        {PERIOD_SHORT_LABELS[period]}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1" role="radiogroup" aria-label="تبديل فترة المكان">
+                      {PERIODS.map((p) => (
+                        <button key={p} type="button" role="radio" aria-checked={period === p} onClick={() => setPeriod(p)}
+                          className={`min-h-9 rounded-lg px-3 text-xs font-bold transition-colors ${period === p ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                          data-testid={`button-results-period-${p}`}>
+                          {PERIOD_SHORT_LABELS[p]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   {!searchReady ? (
                     <div className="rounded-2xl border border-dashed border-border bg-card/60 p-10 text-center" data-testid="state-pick-dates">
                       <p className="text-lg font-extrabold">{!region ? "ابدأ باختيار المنطقة" : !city ? "اختر المدينة التابعة للمنطقة" : rangeAnchor ? "اختر يوم نهاية الفترة" : "اختر يوم الحجز أو الأيام المطلوبة"}</p>
-                      <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">حدّد المنطقة والمدينة ويوماً واحداً على الأقل لتظهر الأماكن والخدمات المشاركة والمتاحة في جميع أيامك، بأسعار الموسم.</p>
+                      <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">حدّد المنطقة والمدينة ويوماً واحداً على الأقل لتظهر الأماكن والخدمات المشاركة والمتاحة في جميع أيامك، بأسعار الموسم لفترة «{PERIOD_SHORT_LABELS[period]}».</p>
                     </div>
                   ) : search.isLoading ? (
                     <ResultsSkeleton />
@@ -356,15 +379,15 @@ export default function SeasonDetail() {
                   ) : results.length === 0 ? (
                     <div className="rounded-2xl border border-border bg-card p-10 text-center" data-testid="state-no-results">
                       <CalendarX className="mx-auto h-9 w-9 text-primary/60" />
-                      <p className="mt-2 text-lg font-extrabold">لا يوجد ما هو متاح في كل هذه الأيام</p>
-                      <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">جرّب تقليل عدد الأيام أو تغيير الفترة؛ النتائج تشمل فقط المتاح في جميع الأيام المختارة.</p>
+                      <p className="mt-2 text-lg font-extrabold">لا توجد نتائج متاحة لفترة «{PERIOD_SHORT_LABELS[period]}» في هذه الأيام</p>
+                      <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">جرّب التبديل إلى فترة أخرى (مسائي / صباحي / يوم كامل) أو تعديل الأيام المختارة؛ تظهر فقط الأماكن المسعّرة والمتاحة ضمن الموسم للفترة المختارة.</p>
                     </div>
                   ) : (
                     <div className="space-y-8">
                       <p className="text-xs text-muted-foreground">الأسعار المعروضة من الملاك للاستعلام فقط ولا تتضمن أي دفع أو حجز مؤكد.</p>
                       {properties.length > 0 && (
                         <div>
-                          <h2 className="mb-3 flex items-center gap-2 text-lg font-extrabold"><Building2 className="h-5 w-5 text-primary" />أماكن متاحة ({arNum(properties.length)}) · {PERIOD_LABELS[period]}</h2>
+                          <h2 className="mb-3 flex items-center gap-2 text-lg font-extrabold"><Building2 className="h-5 w-5 text-primary" />أماكن متاحة ({arNum(properties.length)}) — {PERIOD_SHORT_LABELS[period]}</h2>
                           <div className="space-y-3"><AnimatePresence initial={false}>
                             {properties.map((r) => <ResultCard key={`p-${r.id}`} result={r} season={season} dates={dates} period={period} />)}
                           </AnimatePresence></div>

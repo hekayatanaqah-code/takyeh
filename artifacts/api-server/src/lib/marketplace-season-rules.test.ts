@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dateOverlapsBooking, isPreviewSeasonFixtureOwner, isSeasonDate, propertyDateBlocked, propertyPeriodConflicts, selectedSeasonDates, serviceDayAvailable } from "./marketplace-season-rules";
+import { dateOverlapsBooking, isPreviewSeasonFixtureOwner, isSeasonDate, propertyDateBlocked, propertyPeriodConflicts, resolveStrictSeasonPeriodPrice, selectedSeasonDates, serviceDayAvailable } from "./marketplace-season-rules";
 
 const season = { startDate: "2090-01-03", endDate: "2090-01-07" };
 test("reserved Preview identities are excluded without filtering genuine owner IDs or Arabic names", () => {
@@ -47,4 +47,27 @@ test("hourly service appointments include nights across midnight, without blocki
   assert.equal(serviceDayAvailable("2090-01-04", 1, [], [appointment]), false);
   assert.equal(serviceDayAvailable("2090-01-05", 1, [], [appointment]), true);
   assert.equal(serviceDayAvailable("2090-01-04", 1, [], [{ ...appointment, duration: "1" }]), true);
+});
+test("strict season pricing uses only the owner's recorded season price for the selected period and never falls back", () => {
+  const eveningOnlySeason = {
+    priceMorning: null,
+    priceEvening: "1200",
+    priceFullDay: null,
+    dailyPrices: { "2090-01-05": { evening: 1500, morning: "" } },
+  };
+  assert.equal(resolveStrictSeasonPeriodPrice(eveningOnlySeason, "2090-01-03", "evening"), 1200);
+  assert.equal(resolveStrictSeasonPeriodPrice(eveningOnlySeason, "2090-01-05", "evening"), 1500);
+  assert.equal(resolveStrictSeasonPeriodPrice(eveningOnlySeason, "2090-01-03", "morning"), null);
+  assert.equal(resolveStrictSeasonPeriodPrice(eveningOnlySeason, "2090-01-05", "morning"), null);
+  assert.equal(resolveStrictSeasonPeriodPrice(eveningOnlySeason, "2090-01-03", "full_day"), null);
+  const zeroAndDailyOnly = {
+    priceMorning: "0",
+    priceEvening: null,
+    priceFullDay: null,
+    dailyPrices: { "2090-01-04": { fullDay: 2200 } },
+  };
+  assert.equal(resolveStrictSeasonPeriodPrice(zeroAndDailyOnly, "2090-01-04", "morning"), null);
+  assert.equal(resolveStrictSeasonPeriodPrice(zeroAndDailyOnly, "2090-01-04", "evening"), null);
+  assert.equal(resolveStrictSeasonPeriodPrice(zeroAndDailyOnly, "2090-01-04", "full_day"), 2200);
+  assert.equal(resolveStrictSeasonPeriodPrice(zeroAndDailyOnly, "2090-01-05", "full_day"), null);
 });

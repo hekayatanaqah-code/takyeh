@@ -14,7 +14,7 @@ import { activeInventoryOwnerIds as activePropertyOwners, isPausedNow, isBufferB
 import { activeInventoryOwnerIds as activeServiceOwners } from "./providers";
 import { currentCatalogDay, publicCatalogItem } from "../lib/provider-catalog";
 import { matchesSeasonLocation, resolveSeasonLocation, uniqueSeasonLocations } from "../lib/season-locations";
-import { getSelectedDatePropertyQuotes } from "../lib/property-offer-pricing";
+import { getStrictSeasonPropertyQuotes } from "../lib/property-offer-pricing";
 import { dateOverlapsBooking, isPreviewSeasonFixtureOwner, isSeasonDate, propertyDateBlocked, propertyPeriodConflicts, selectedSeasonDates, serviceDayAvailable } from "../lib/marketplace-season-rules";
 
 const router = Router();
@@ -137,7 +137,8 @@ router.get("/marketplace/seasons/:seasonId/search", async (req, res) => {
           && propertyPeriodConflicts(period, booking.period));
       });
     });
-    const quotes = await getSelectedDatePropertyQuotes(availableProperties, dates, period);
+    const quotes = await getStrictSeasonPropertyQuotes(availableProperties, id, dates, period);
+    const periodLabelAr = period === "evening" ? "مسائي" : period === "morning" ? "صباحي" : "يوم كامل";
     const results: Array<{
       id: number; kind: "property" | "service"; name: string; location: string; imageUrl: string | null;
       price: number | null; priceDescription: string; dayPrices: Array<{ date: string; price: number; basePrice: number }>;
@@ -147,7 +148,7 @@ router.get("/marketplace/seasons/:seasonId/search", async (req, res) => {
       if (!quote) return [];
       return [{
         id: property.id, kind: "property" as const, name: property.nameAr, location: property.location,
-        imageUrl: property.photos[0] ?? null, price: quote.price, priceDescription: "إجمالي الأيام المختارة للفترة المحددة، دون الإضافات أو التأمين",
+        imageUrl: property.photos[0] ?? null, price: quote.price, priceDescription: `سعر الموسم لفترة (${periodLabelAr}) للأيام المختارة، دون الإضافات أو التأمين`,
         dayPrices: quote.days.map(day => ({ date: day.date, price: day.price, basePrice: day.basePrice })),
         href: `/chalets/${property.id}?date=${dates[0]}&period=${period}&seasonId=${id}&dates=${encodeURIComponent(dates.join(","))}`,
         whatsappNumber: property.whatsappNumber,

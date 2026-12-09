@@ -1,3 +1,31 @@
+export type SeasonPropertyPeriod = "morning" | "evening" | "full_day";
+
+function parsePositiveSeasonPrice(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+/**
+ * Resolve a property's season-only price for a given day and period.
+ * Returns null if the owner did not set a positive price for that period in the season —
+ * NEVER falls back to regular-day base prices.
+ */
+export function resolveStrictSeasonPeriodPrice(
+  season: { dailyPrices: unknown; priceMorning: string | null; priceEvening: string | null; priceFullDay: string | null },
+  day: string,
+  period: SeasonPropertyPeriod,
+): number | null {
+  const periodField = period === "morning" ? "priceMorning" : period === "evening" ? "priceEvening" : "priceFullDay";
+  const dailyField = period === "full_day" ? "fullDay" : period;
+  const daily = season.dailyPrices as Record<string, Record<string, unknown>> | null;
+  const dayEntry = daily?.[day];
+  const dayOverride = dayEntry?.[dailyField] ?? (period === "full_day" ? dayEntry?.["fullday"] : undefined);
+  const special = parsePositiveSeasonPrice(dayOverride);
+  if (special != null) return special;
+  return parsePositiveSeasonPrice(season[periodField]);
+}
+
 /** Reserved for isolated Preview data; never treat it as genuine owner inventory. */
 export function isPreviewSeasonFixtureOwner(ownerId: string | null | undefined): boolean {
   return !!ownerId && ownerId.startsWith("preview-season-");

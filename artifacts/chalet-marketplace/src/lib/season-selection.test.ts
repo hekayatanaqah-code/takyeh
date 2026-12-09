@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { toggleSeasonDate, groupContiguousDates, normalizeSaudiPhone, propertyDayHref, buildSeasonEnquiry, seasonToday } from "./season-selection";
+import {
+  DEFAULT_SEASON_PERIOD, PERIOD_SHORT_LABELS, SEASON_PERIODS,
+  toggleSeasonDate, groupContiguousDates, normalizeSaudiPhone, propertyDayHref, buildSeasonEnquiry, seasonToday,
+} from "./season-selection";
+
+test("default season period is evening and switcher order is evening, morning, full_day", () => {
+  assert.equal(DEFAULT_SEASON_PERIOD, "evening");
+  assert.deepEqual(SEASON_PERIODS, ["evening", "morning", "full_day"]);
+  assert.deepEqual(SEASON_PERIODS.map(p => PERIOD_SHORT_LABELS[p]), ["مسائي", "صباحي", "يوم كامل"]);
+});
 
 const b = { min: "2030-03-01", max: "2030-03-10", today: "2030-03-03" };
 

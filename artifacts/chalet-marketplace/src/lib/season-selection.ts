@@ -10,9 +10,19 @@ export function seasonToday(now = new Date()): string {
   }).format(now);
 }
 
+export const DEFAULT_SEASON_PERIOD: SeasonPeriod = "evening";
+
+export const SEASON_PERIODS: SeasonPeriod[] = ["evening", "morning", "full_day"];
+
 export const PERIOD_LABELS: Record<SeasonPeriod, string> = {
   morning: "الفترة الصباحية",
   evening: "الفترة المسائية",
+  full_day: "يوم كامل",
+};
+
+export const PERIOD_SHORT_LABELS: Record<SeasonPeriod, string> = {
+  evening: "مسائي",
+  morning: "صباحي",
   full_day: "يوم كامل",
 };
 

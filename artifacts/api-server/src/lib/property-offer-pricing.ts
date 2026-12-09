@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db, chaletsTable, chaletSeasonsTable, globalSeasonsTable, chaletGlobalSeasonsTable, propertyOffersTable } from "@workspace/db";
+import { resolveStrictSeasonPeriodPrice } from "./marketplace-season-rules";
 
 export type PropertyPeriod = "morning" | "evening" | "full_day";
 export type DiscountOffer = {
@@ -97,6 +98,53 @@ export async function quotePropertyPrice(submissionId: number, date: string, per
     .where(and(eq(chaletsTable.submissionId, submissionId), eq(chaletsTable.isActive, true))).limit(1);
   if (!chalet || chalet.deletedAt) throw new Error("العقار غير متاح");
   return calculatePropertyPrice(chalet, await loadPricingData([submissionId]), date, period, durationDays);
+}
+
+export { resolveStrictSeasonPeriodPrice };
+
+/**
+ * Strict seasonal quotes for the public season search page.
+ * Uses ONLY the owner's recorded season price for the selected period (plus any active discount offer).
+ * Properties without a recorded positive season price for the selected period on every selected day are excluded
+ * and NEVER fall back to regular-day base prices.
+ */
+export async function getStrictSeasonPropertyQuotes(
+  chalets: PricedChalet[],
+  seasonId: number,
+  dates: string[],
+  period: PropertyPeriod,
+) {
+  const quotes = new Map<number, { price: number; basePrice: number; days: ReturnType<typeof bestPropertyOffer>[] }>();
+  const ids = [...new Set(chalets.flatMap(chalet => chalet.submissionId == null ? [] : [chalet.submissionId]))];
+  if (!ids.length || !dates.length) return quotes;
+  const data = await loadPricingData(ids);
+  for (const chalet of chalets) {
+    if (chalet.submissionId == null || chalet.deletedAt || !chalet.isActive) continue;
+    if (!(period === "morning" ? chalet.slotMorning : period === "evening" ? chalet.slotEvening : chalet.slotFullDay)) continue;
+    const scoped = pricingForProperty(data, chalet.submissionId);
+    const registration = scoped.associations.find(s => s.globalSeasonId === seasonId && s.enabled);
+    if (!registration) continue;
+    const days: ReturnType<typeof bestPropertyOffer>[] = [];
+    let allDaysPriced = true;
+    for (const day of dates) {
+      const custom = scoped.privateSeasons.find(s => s.startDate <= day && s.endDate >= day && (!s.period || s.period === period));
+      const customPrice = custom ? resolveStrictSeasonPeriodPrice(custom, day, period) : null;
+      const seasonBase = customPrice ?? resolveStrictSeasonPeriodPrice(registration, day, period);
+      if (seasonBase == null) {
+        allDaysPriced = false;
+        break;
+      }
+      days.push(bestPropertyOffer(seasonBase, day, scoped.offers));
+    }
+    if (allDaysPriced && days.length === dates.length) {
+      quotes.set(chalet.id, {
+        price: money(days.reduce((sum, day) => sum + day.price, 0)),
+        basePrice: money(days.reduce((sum, day) => sum + day.basePrice, 0)),
+        days,
+      });
+    }
+  }
+  return quotes;
 }
 
 /** Arbitrary selected season days, one batch load, using the existing booking-price policy. */
