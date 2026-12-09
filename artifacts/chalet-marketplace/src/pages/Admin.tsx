@@ -3,6 +3,8 @@ import { ServiceCityRequestsTab } from "@/pages/admin/ServiceCityRequestsTab";
 import { AdminProfile } from "@/components/admin/AdminProfile";
 import { arabicServiceCategoryLabel } from "@/lib/serviceCategoryLabel";
 import { resolveOwnerPreviewLink } from "@/lib/ownerPreviewLink";
+import { AdminVideoPreview } from "@/components/admin/AdminVideoPreview";
+import { resolveAdminMediaUrl, resolveInstagramUrl } from "@/lib/adminMediaUtils";
 import { refreshCatalogsAfterWrite } from "@/lib/query-client";
 import { matchesOwnerDirectoryTab, ownerWhatsAppUrl, type OwnerDirectoryTab } from "@/lib/owner-directory";
 import { PartnerAccountActions, PhotographerAccounts } from "@/components/admin/PartnerAccounts";
@@ -152,9 +154,19 @@ interface Submission {
   eveningCheckOut?: string | null;
   fullDayCheckIn?: string | null;
   fullDayCheckOut?: string | null;
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
   dailyPrices?: Record<string, Record<string, number>> | null;
+  seasonalDisclaimer?: boolean;
+  cancellationWindowEnabled?: boolean;
+  cancellationWindowHours?: number | null;
+  bookingPolicyText?: string | null;
+  photoCaptions?: string[];
   logoUrl?: string | null;
   videoUrl?: string | null;
+  ownerName?: string | null;
+  ownerPhone?: string | null;
+  ownerEmail?: string | null;
 }
 
 interface AdminChalet extends ChaletDetails {
@@ -689,9 +701,104 @@ function SubmissionReviewModal({
                   eveningCheckOut: s.eveningCheckOut,
                   fullDayCheckIn: s.fullDayCheckIn,
                   fullDayCheckOut: s.fullDayCheckOut,
+                  checkInTime: s.checkInTime,
+                  checkOutTime: s.checkOutTime,
                   dailyPrices: s.dailyPrices,
+                  seasonalDisclaimer: s.seasonalDisclaimer,
                 }}
               />
+
+              {/* ── Property Video Preview (Uploaded or External URL) ── */}
+              {s.videoUrl && (
+                <div className="mt-5">
+                  <AdminVideoPreview videoUrl={s.videoUrl} title="فيديو العقار" tone="dark" />
+                </div>
+              )}
+
+              {/* ── Complete Owner, Location, Timing & Policy Details ── */}
+              <div className="mt-5 rounded-2xl border border-slate-700 bg-slate-800/60 p-4 space-y-4">
+                <p className="text-xs font-bold text-amber-400 uppercase tracking-wider">
+                  كافة تفاصيل الطلب وبيانات المالك
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
+                  <div className="rounded-xl bg-slate-900/70 border border-slate-700/60 p-3">
+                    <p className="text-[11px] text-slate-400 mb-1">اسم المالك</p>
+                    <p className="font-semibold text-white">{s.ownerName || "—"}</p>
+                    {s.ownerPhone && <p className="text-xs text-slate-400 mt-0.5">{toAr(s.ownerPhone)}</p>}
+                    {s.ownerEmail && <p className="text-xs text-slate-400 truncate" dir="ltr">{s.ownerEmail}</p>}
+                  </div>
+                  <div className="rounded-xl bg-slate-900/70 border border-slate-700/60 p-3">
+                    <p className="text-[11px] text-slate-400 mb-1">المنطقة والمدينة والحي</p>
+                    <p className="font-semibold text-white">
+                      {[s.region, s.location, s.district].filter(Boolean).join(" — ") || "—"}
+                    </p>
+                    {s.suggestedCityName && (
+                      <p className="text-xs text-amber-300 mt-1">مدينة مقترحة: {s.suggestedCityName}</p>
+                    )}
+                  </div>
+                  <div className="rounded-xl bg-slate-900/70 border border-slate-700/60 p-3">
+                    <p className="text-[11px] text-slate-400 mb-1">نوع العقار والفئة والأقسام</p>
+                    <p className="font-semibold text-white">
+                      {[s.propertyType, s.category, s.sections].filter(Boolean).join(" — ") || "—"}
+                    </p>
+                  </div>
+                  {(s.checkInTime || s.checkOutTime) && (
+                    <div className="rounded-xl bg-slate-900/70 border border-slate-700/60 p-3">
+                      <p className="text-[11px] text-slate-400 mb-1">أوقات الدخول والخروج العامة</p>
+                      <p className="font-semibold text-white">
+                        {[s.checkInTime && `دخول: ${s.checkInTime}`, s.checkOutTime && `خروج: ${s.checkOutTime}`].filter(Boolean).join(" | ")}
+                      </p>
+                    </div>
+                  )}
+                  <div className="rounded-xl bg-slate-900/70 border border-slate-700/60 p-3">
+                    <p className="text-[11px] text-slate-400 mb-1">سياسة الإلغاء وتنويه المواسم</p>
+                    <p className="font-semibold text-white">
+                      {s.cancellationWindowEnabled
+                        ? `إلغاء مجاني قبل ${toAr(s.cancellationWindowHours ?? 24)} ساعة`
+                        : "لا توجد نافذة إلغاء مجاني"}
+                    </p>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      تنويه الأسعار الموسمية: {s.seasonalDisclaimer === false ? "غير مفعّل" : "مفعّل"}
+                    </p>
+                  </div>
+                  {(s.mapsUrl || (s.websiteUrl && s.websiteUrl !== s.mapsUrl)) && (
+                    <div className="rounded-xl bg-slate-900/70 border border-slate-700/60 p-3 space-y-1">
+                      <p className="text-[11px] text-slate-400">روابط الموقع</p>
+                      {s.mapsUrl && (
+                        <a href={s.mapsUrl} target="_blank" rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 hover:underline">
+                          <MapPin className="w-3.5 h-3.5 shrink-0" />
+                          فتح الموقع على خرائط قوقل
+                        </a>
+                      )}
+                      {s.websiteUrl && s.websiteUrl !== s.mapsUrl && (
+                        <a href={s.websiteUrl} target="_blank" rel="noopener noreferrer"
+                          className="block text-xs text-blue-300 hover:underline truncate" dir="ltr">
+                          {s.websiteUrl}
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {s.bookingPolicyText && (
+                  <div className="rounded-xl bg-slate-900/70 border border-slate-700/60 p-3 text-sm">
+                    <p className="text-[11px] text-slate-400 mb-1">سياسة الحجز</p>
+                    <p className="text-slate-200 whitespace-pre-wrap leading-relaxed">{s.bookingPolicyText}</p>
+                  </div>
+                )}
+
+                {s.photoCaptions && s.photoCaptions.some((c) => c?.trim()) && (
+                  <div className="rounded-xl bg-slate-900/70 border border-slate-700/60 p-3 text-sm space-y-1.5">
+                    <p className="text-[11px] text-slate-400">تعليقات الصور</p>
+                    <ul className="space-y-1 text-xs text-slate-300">
+                      {s.photoCaptions.map((caption, idx) => caption?.trim() ? (
+                        <li key={idx}>صورة {toAr(idx + 1)}: {caption}</li>
+                      ) : null)}
+                    </ul>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* ── Standalone Pricing Grid — critical for admin verification ── */}
@@ -4206,9 +4313,11 @@ interface ProviderSubmission {
   businessName: string;
   category: string;
   categoryLabel?: string | null;
+  regionName?: string | null;
   city: string;
   descriptionAr: string | null;
   whatsappNumber: string;
+  instagramAccount?: string | null;
   logoUrl: string | null;
   galleryPhotos: string[];
   videoUrl?: string | null;
@@ -4219,12 +4328,15 @@ interface ProviderSubmission {
   insuranceAmount?: string | null;
   requiresContract?: boolean;
   contractText?: string | null;
+  includeElectronicSignature?: boolean;
   coverageTags?: string[];
   customFeatureTags?: string[];
   status: string;
   adminNote: string | null;
   createdAt: string;
   ownerName?: string | null;
+  ownerPhone?: string | null;
+  ownerEmail?: string | null;
 }
 
 function ProviderReviewModal({
@@ -4270,45 +4382,66 @@ function ProviderReviewModal({
   });
 
   if (!sub) return null;
-  const photos = sub.galleryPhotos ?? [];
-  const allPhotos = sub.logoUrl ? [sub.logoUrl, ...photos] : photos;
-  const currentPhoto = allPhotos[photoIdx];
+  const photos = (sub.galleryPhotos ?? [])
+    .map((url) => resolveAdminMediaUrl(url, BASE))
+    .filter((url): url is string => Boolean(url));
+  const logoSrc = resolveAdminMediaUrl(sub.logoUrl, BASE);
+  const currentPhoto = photos[photoIdx];
+  const instagramUrl = resolveInstagramUrl(sub.instagramAccount);
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent dir="rtl" className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent dir="rtl" className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-right text-lg font-bold flex items-center gap-2">
+          <DialogTitle className="text-right text-lg font-bold flex items-center gap-2 flex-wrap">
             <Star className="w-5 h-5 text-amber-500" />
-            مراجعة طلب مزود خدمة
+            <span>مراجعة طلب مزود خدمة</span>
+            <StatusBadge status={sub.status} />
+            {sub.createdAt && <span className="text-xs font-normal text-muted-foreground">{fmtDate(sub.createdAt)}</span>}
           </DialogTitle>
         </DialogHeader>
 
-        {/* Photos */}
-        {allPhotos.length > 0 && (
+        {/* Logo */}
+        {logoSrc && (
+          <div className="bg-muted/50 border border-border rounded-xl p-3 flex items-center gap-3">
+            <a href={logoSrc} target="_blank" rel="noopener noreferrer" title="فتح الشعار بالحجم الكامل"
+              className="w-16 h-16 rounded-xl border border-border bg-white flex items-center justify-center shrink-0 overflow-hidden">
+              <img src={logoSrc} alt="شعار النشاط" className="max-w-full max-h-full object-contain p-1" />
+            </a>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-amber-600 dark:text-amber-400">شعار النشاط (لوجو)</p>
+              <p className="text-sm font-semibold text-foreground truncate">{sub.businessName}</p>
+              <p className="text-xs text-muted-foreground">اضغط على الشعار لفتحه بالحجم الكامل</p>
+            </div>
+          </div>
+        )}
+
+        {/* Gallery Photos */}
+        {photos.length > 0 && (
           <div className="space-y-2">
+            <p className="text-xs font-bold text-muted-foreground">معرض الصور ({toAr(photos.length)})</p>
             <div className="relative rounded-xl overflow-hidden aspect-video bg-muted">
-              <img src={currentPhoto} alt="" className="w-full h-full object-cover" />
-              {allPhotos.length > 1 && (
+              <img src={currentPhoto} alt="" className="w-full h-full object-contain bg-black/5" />
+              {photos.length > 1 && (
                 <>
-                  <button onClick={() => setPhotoIdx((i) => (i - 1 + allPhotos.length) % allPhotos.length)}
+                  <button type="button" onClick={() => setPhotoIdx((i) => (i - 1 + photos.length) % photos.length)}
                     className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/50 text-white flex items-center justify-center">
                     <ChevronRight className="w-4 h-4" />
                   </button>
-                  <button onClick={() => setPhotoIdx((i) => (i + 1) % allPhotos.length)}
+                  <button type="button" onClick={() => setPhotoIdx((i) => (i + 1) % photos.length)}
                     className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/50 text-white flex items-center justify-center">
                     <ChevronLeft className="w-4 h-4" />
                   </button>
-                  <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-white text-xs bg-black/40 px-2 py-0.5 rounded-full">
-                    {toAr(photoIdx + 1)} / {toAr(allPhotos.length)}
+                  <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-white text-xs bg-black/50 px-2 py-0.5 rounded-full">
+                    {toAr(photoIdx + 1)} / {toAr(photos.length)}
                   </div>
                 </>
               )}
             </div>
-            {allPhotos.length > 1 && (
-              <div className="flex gap-1.5 overflow-x-auto">
-                {allPhotos.map((url, i) => (
-                  <button key={i} onClick={() => setPhotoIdx(i)}
+            {photos.length > 1 && (
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {photos.map((url, i) => (
+                  <button type="button" key={`${url}-${i}`} onClick={() => setPhotoIdx(i)}
                     className={`flex-shrink-0 w-14 h-14 rounded-lg overflow-hidden border-2 transition-all ${i === photoIdx ? "border-amber-500" : "border-transparent opacity-60 hover:opacity-100"}`}>
                     <img src={url} alt="" className="w-full h-full object-cover" />
                   </button>
@@ -4318,9 +4451,12 @@ function ProviderReviewModal({
           </div>
         )}
 
+        {/* Video Preview */}
+        <AdminVideoPreview videoUrl={sub.videoUrl} title="فيديو الخدمة" tone="theme" />
+
         {/* Details */}
         <div className="space-y-3 text-sm">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="bg-muted/50 rounded-xl p-3">
               <p className="text-muted-foreground text-xs mb-1">اسم النشاط</p>
               <p className="font-semibold text-foreground">{sub.businessName}</p>
@@ -4330,8 +4466,10 @@ function ProviderReviewModal({
               <p className="font-semibold text-foreground">{arabicServiceCategoryLabel(sub.categoryLabel ?? PROVIDER_CATEGORY_LABELS[sub.category] ?? sub.category)}</p>
             </div>
             <div className="bg-muted/50 rounded-xl p-3">
-              <p className="text-muted-foreground text-xs mb-1">المدينة</p>
-              <p className="font-semibold text-foreground">{sub.city || "—"}</p>
+              <p className="text-muted-foreground text-xs mb-1">المنطقة والمدينة</p>
+              <p className="font-semibold text-foreground">
+                {[sub.regionName, sub.city].filter(Boolean).join(" — ") || "—"}
+              </p>
             </div>
             <div className="bg-muted/50 rounded-xl p-3">
               <p className="text-muted-foreground text-xs mb-1">واتساب</p>
@@ -4340,11 +4478,29 @@ function ProviderReviewModal({
                 <Phone className="w-3.5 h-3.5" />{toAr(sub.whatsappNumber)}
               </a>
             </div>
+            <div className="bg-muted/50 rounded-xl p-3">
+              <p className="text-muted-foreground text-xs mb-1">حساب إنستقرام</p>
+              {instagramUrl ? (
+                <a href={instagramUrl} target="_blank" rel="noopener noreferrer"
+                  className="font-semibold text-pink-600 dark:text-pink-400 hover:underline flex items-center gap-1 truncate" dir="ltr">
+                  <Instagram className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{sub.instagramAccount}</span>
+                </a>
+              ) : (
+                <p className="font-semibold text-muted-foreground">غير مُدخل</p>
+              )}
+            </div>
+            <div className="bg-muted/50 rounded-xl p-3">
+              <p className="text-muted-foreground text-xs mb-1">بيانات المالك / المقدِّم</p>
+              <p className="font-semibold text-foreground">{sub.ownerName || "—"}</p>
+              {sub.ownerPhone && <p className="text-xs text-muted-foreground mt-0.5">{toAr(sub.ownerPhone)}</p>}
+              {sub.ownerEmail && <p className="text-xs text-muted-foreground truncate" dir="ltr">{sub.ownerEmail}</p>}
+            </div>
           </div>
           {sub.descriptionAr && (
             <div className="bg-muted/50 rounded-xl p-3">
               <p className="text-muted-foreground text-xs mb-1">وصف الخدمة</p>
-              <p className="text-foreground leading-relaxed">{sub.descriptionAr}</p>
+              <p className="text-foreground leading-relaxed whitespace-pre-wrap">{sub.descriptionAr}</p>
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
@@ -4374,40 +4530,49 @@ function ProviderReviewModal({
             </div>
           </div>
           {(sub.coverageTags?.length || sub.customFeatureTags?.length) ? (
-            <div className="bg-muted/50 rounded-xl p-3">
-              <p className="text-muted-foreground text-xs mb-2">نطاق الخدمة والمميزات</p>
-              <div className="flex flex-wrap gap-1.5">
-                {[...(sub.coverageTags ?? []), ...(sub.customFeatureTags ?? [])].map((tag, index) => (
-                  <span key={`${tag}-${index}`} className="rounded-full bg-amber-500/10 text-amber-600 px-2.5 py-1 text-xs font-medium">
-                    {tag}
-                  </span>
-                ))}
-              </div>
+            <div className="bg-muted/50 rounded-xl p-3 space-y-2">
+              {sub.coverageTags && sub.coverageTags.length > 0 && (
+                <div>
+                  <p className="text-muted-foreground text-xs mb-1.5">نطاق التغطية</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {sub.coverageTags.map((tag, index) => (
+                      <span key={`cov-${tag}-${index}`} className="rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2.5 py-1 text-xs font-medium">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {sub.customFeatureTags && sub.customFeatureTags.length > 0 && (
+                <div>
+                  <p className="text-muted-foreground text-xs mb-1.5">المميزات الإضافية</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {sub.customFeatureTags.map((tag, index) => (
+                      <span key={`feat-${tag}-${index}`} className="rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2.5 py-1 text-xs font-medium">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ) : null}
-          {sub.requiresContract && sub.contractText && (
-            <div className="bg-muted/50 rounded-xl p-3">
-              <p className="text-muted-foreground text-xs mb-1">نص العقد</p>
-              <p className="text-foreground leading-relaxed whitespace-pre-wrap">{sub.contractText}</p>
-            </div>
-          )}
-          {sub.videoUrl && (
-            <a
-              href={sub.videoUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 text-amber-500 hover:underline font-semibold"
-            >
-              <Play className="w-4 h-4" />
-              عرض فيديو الخدمة
-            </a>
-          )}
-          {sub.ownerName && (
-            <div className="bg-muted/50 rounded-xl p-3">
-              <p className="text-muted-foreground text-xs mb-1">المقدِّم</p>
-              <p className="font-semibold text-foreground">{sub.ownerName}</p>
-            </div>
-          )}
+          <div className="bg-muted/50 rounded-xl p-3 space-y-1.5">
+            <p className="text-muted-foreground text-xs">العقد والشروط</p>
+            <p className="font-semibold text-foreground">
+              {sub.requiresContract ? "العقد مطلوب" : "لا يتطلب عقداً"}
+              {sub.requiresContract && (
+                <span className="text-xs font-normal text-muted-foreground mr-2">
+                  (التوقيع الإلكتروني: {sub.includeElectronicSignature === false ? "غير مفعّل" : "مفعّل"})
+                </span>
+              )}
+            </p>
+            {sub.contractText && (
+              <p className="text-foreground leading-relaxed whitespace-pre-wrap pt-1 border-t border-border/60">
+                {sub.contractText}
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Admin Note */}

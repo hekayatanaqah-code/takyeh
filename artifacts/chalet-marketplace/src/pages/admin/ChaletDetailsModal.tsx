@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, ExternalLink, MapPin, ShieldCheck, ShieldOff } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AdminVideoPreview } from "@/components/admin/AdminVideoPreview";
 import { resolveAdminAmenity, type AdminAmenityEntry } from "@/lib/adminAmenityUtils";
 import { toAr } from "@/lib/utils";
 
@@ -148,10 +149,10 @@ export function ChaletDetailsModal({ chalet, onClose }: { chalet: ChaletDetails 
             <p className="whitespace-pre-wrap leading-relaxed">{chalet.descriptionAr}</p>
           </div>
         )}
-        {(mapsUrl || chalet.videoUrl || chalet.whatsappNumber) && (
+        <AdminVideoPreview videoUrl={chalet.videoUrl} title="فيديو الشاليه" tone="dark" />
+        {(mapsUrl || chalet.whatsappNumber) && (
           <div className="flex flex-wrap gap-4 text-sm">
             {mapsUrl && <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-amber-300 hover:underline"><MapPin className="w-4 h-4" /> عرض الموقع على الخريطة <ExternalLink className="w-3 h-3" /></a>}
-            {chalet.videoUrl && /^https?:\/\//i.test(chalet.videoUrl) && <a href={chalet.videoUrl} target="_blank" rel="noopener noreferrer" className="text-amber-300 hover:underline">عرض الفيديو</a>}
             {chalet.whatsappNumber && <span className="text-slate-300">واتساب: {toAr(chalet.whatsappNumber)}</span>}
           </div>
         )}

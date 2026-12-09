@@ -9,7 +9,7 @@ import { arabicServiceCategoryName, serviceCategoryCreationSchema } from "../lib
 import photographyAdminRouter from "./photography-admin";
 import partnerAccountsRouter from "./admin-partner-accounts";
 import ownerServicesAdminRouter from "./owner-services-admin";
-import { inventoryOwnerNames } from "../lib/inventory-owner-names";
+import { inventoryOwnerNames, inventoryOwnerProfiles } from "../lib/inventory-owner-names";
 import multer from "multer";
 import sharp from "sharp";
 import { ObjectStorageService } from "#object-storage";
@@ -979,12 +979,23 @@ router.get("/submissions", async (req, res) => {
   if (status !== undefined && status !== "pending") {
     return res.status(400).json({ error: "حالة الطلب غير صحيحة" });
   }
-  const rows = await db
-    .select()
-    .from(chaletSubmissionsTable)
-    .where(status === "pending" ? eq(chaletSubmissionsTable.status, "pending") : undefined)
-    .orderBy(chaletSubmissionsTable.createdAt);
-  return res.json(rows.reverse());
+  const [rows, ownerProfiles] = await Promise.all([
+    db
+      .select()
+      .from(chaletSubmissionsTable)
+      .where(status === "pending" ? eq(chaletSubmissionsTable.status, "pending") : undefined)
+      .orderBy(chaletSubmissionsTable.createdAt),
+    inventoryOwnerProfiles(),
+  ]);
+  return res.json(rows.reverse().map((row) => {
+    const profile = row.ownerId ? ownerProfiles.get(row.ownerId) : undefined;
+    return {
+      ...row,
+      ownerName: profile?.name ?? null,
+      ownerPhone: profile?.phone ?? null,
+      ownerEmail: profile?.email ?? null,
+    };
+  }));
 });
 
 router.patch("/submissions/:id/status", requireChaletApprovalsAdmin, async (req, res) => {
@@ -2143,13 +2154,28 @@ router.get("/service-providers", requirePublishedServicesAdmin, async (_req, res
 });
 
 router.get("/service-submissions", requireChaletApprovalsAdmin, async (_req, res) => {
-  const rows = await db
-    .select()
-    .from(serviceProviderSubmissionsTable)
-    .orderBy(serviceProviderSubmissionsTable.createdAt);
-  const categories = await db.select({ key: serviceCategoriesTable.key, labelAr: serviceCategoriesTable.labelAr }).from(serviceCategoriesTable);
+  const [rows, categories, regions, ownerProfiles] = await Promise.all([
+    db
+      .select()
+      .from(serviceProviderSubmissionsTable)
+      .orderBy(serviceProviderSubmissionsTable.createdAt),
+    db.select({ key: serviceCategoriesTable.key, labelAr: serviceCategoriesTable.labelAr }).from(serviceCategoriesTable),
+    db.select({ id: serviceRegionsCatalogTable.id, name: serviceRegionsCatalogTable.name }).from(serviceRegionsCatalogTable),
+    inventoryOwnerProfiles(),
+  ]);
   const categoryLabels = new Map(categories.map(category => [category.key, category.labelAr]));
-  return res.json(rows.reverse().map(row => ({ ...row, categoryLabel: categoryLabels.get(row.category) ?? null })));
+  const regionNames = new Map(regions.map(region => [region.id, region.name]));
+  return res.json(rows.reverse().map(row => {
+    const profile = row.ownerId ? ownerProfiles.get(row.ownerId) : undefined;
+    return {
+      ...row,
+      categoryLabel: categoryLabels.get(row.category) ?? null,
+      regionName: row.serviceRegionId != null ? (regionNames.get(row.serviceRegionId) ?? null) : null,
+      ownerName: profile?.name ?? null,
+      ownerPhone: profile?.phone ?? null,
+      ownerEmail: profile?.email ?? null,
+    };
+  }));
 });
 
 router.patch("/service-submissions/:id/status", requireChaletApprovalsAdmin, async (req, res) => {
