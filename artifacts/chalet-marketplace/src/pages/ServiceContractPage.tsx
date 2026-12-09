@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { formatDualDate } from "@/lib/hijri";
 import { contractMoney, CONTRACT_STATUS_STYLES } from "@/lib/digitalContracts";
 import { saudiMoneyMessage } from "@/lib/saudiCurrency";
+import { formatCancellationPolicySummary } from "@/lib/cancellationPolicy";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const toAr = (value: unknown) => String(value ?? "").replace(/[0-9]/g, d => "٠١٢٣٤٥٦٧٨٩"[+d]);
@@ -31,6 +32,10 @@ type ServiceContract = {
   logoUrl: string | null;
   contractText: string | null;
   includeElectronicSignature: boolean;
+  cancellationWindowEnabled?: boolean | null;
+  cancellationWindowHours?: number | null;
+  bookingPolicyText?: string | null;
+  cancellationPolicyText?: string | null;
 };
 
 function durationLabel(contract: ServiceContract) {
@@ -295,7 +300,29 @@ export default function ServiceContractPage() {
               {contract.amount && Number(contract.amount) > 0 && <div className="rounded-xl bg-[#fdf9f6] p-3 sm:col-span-2"><span className="text-[#75604a]">قيمة الخدمة: </span><b className="text-[#8b5e2b]">{contractMoney(contract.amount)}</b></div>}
             </div>
           </section>
-          <section className="p-5 border-b border-[#e3d9cf]"><h2 className="text-xs font-bold text-[#75604a] mb-3">الشروط والأحكام</h2><div className="text-sm leading-8 whitespace-pre-wrap">{saudiMoneyMessage(contract.contractText?.trim() || "لا توجد شروط وأحكام مضافة.")}</div></section>
+          <section className="p-5 border-b border-[#e3d9cf] space-y-3">
+            <div>
+              <h2 className="text-xs font-bold text-[#75604a] mb-3">الشروط والأحكام</h2>
+              <div className="text-sm leading-8 whitespace-pre-wrap">{saudiMoneyMessage(contract.contractText?.trim() || "لا توجد شروط وأحكام مضافة.")}</div>
+            </div>
+            {(() => {
+              const policy = formatCancellationPolicySummary({
+                cancellationWindowEnabled: contract.cancellationWindowEnabled,
+                cancellationWindowHours: contract.cancellationWindowHours,
+                bookingPolicyText: contract.cancellationPolicyText ?? contract.bookingPolicyText,
+              });
+              return (
+                <div className={`rounded-xl border p-3.5 space-y-1 ${
+                  policy.enabled
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-950"
+                    : "bg-[#fdf9f6] border-[#e3d9cf] text-[#2a2018]"
+                }`}>
+                  <p className="text-xs font-bold text-[#75604a]">سياسة إلغاء الحجز — {policy.badge}</p>
+                  <p className="text-sm font-medium leading-7">{policy.text}</p>
+                </div>
+              );
+            })()}
+          </section>
           {contract.includeElectronicSignature && (
             <section className="p-5">
               <h2 className="text-xs font-bold text-[#75604a] mb-3">التوقيع الإلكتروني</h2>

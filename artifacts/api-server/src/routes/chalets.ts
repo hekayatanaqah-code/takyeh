@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { db, chaletsTable } from "@workspace/db";
 import {
   chaletAvailabilityTable,
+  chaletSubmissionsTable,
   ownerBookingsTable,
   chaletServicesTable,
   globalSeasonsTable,
@@ -11,6 +12,7 @@ import {
 } from "@workspace/db/schema";
 import { eq, lte, gte, and, sql, inArray, isNull, or, type SQL } from "drizzle-orm";
 import { activeOwnersWithFreeAccess, isSubscriptionActive, preferredOwnerSubscription } from "../lib/subscription-access";
+import { resolveCancellationPolicy } from "../lib/cancellation-policy";
 import { cityNameMatches } from "../lib/city-name";
 import { getPropertySearchPrices, type PropertyPeriod } from "../lib/property-offer-pricing";
 import { priceQuery } from "./property-offers";
@@ -600,6 +602,22 @@ router.get("/:id", async (req, res) => {
     res.status(404).json({ error: "Chalet not found" });
     return;
   }
+  let cancellationPolicy = resolveCancellationPolicy(null);
+  if (row.submissionId) {
+    const [subPolicy] = await db
+      .select({
+        cancellationWindowEnabled: chaletSubmissionsTable.cancellationWindowEnabled,
+        cancellationWindowHours: chaletSubmissionsTable.cancellationWindowHours,
+        bookingPolicyText: chaletSubmissionsTable.bookingPolicyText,
+      })
+      .from(chaletSubmissionsTable)
+      .where(eq(chaletSubmissionsTable.id, row.submissionId))
+      .limit(1);
+    if (subPolicy) {
+      cancellationPolicy = resolveCancellationPolicy(subPolicy);
+    }
+  }
+
   const data = {
     ...GetChaletByIdResponse.parse({
       id: row.id,
@@ -646,6 +664,7 @@ router.get("/:id", async (req, res) => {
     latitude: row.latitude != null ? Number(row.latitude) : null,
     longitude: row.longitude != null ? Number(row.longitude) : null,
     submissionId: row.submissionId ?? null,
+    ...cancellationPolicy,
   };
 
   res.json(data);

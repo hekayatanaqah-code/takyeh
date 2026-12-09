@@ -5,6 +5,7 @@ import { arabicServiceCategoryLabel } from "@/lib/serviceCategoryLabel";
 import { resolveOwnerPreviewLink } from "@/lib/ownerPreviewLink";
 import { AdminVideoPreview } from "@/components/admin/AdminVideoPreview";
 import { resolveAdminMediaUrl, resolveInstagramUrl } from "@/lib/adminMediaUtils";
+import { formatCancellationPolicySummary } from "@/lib/cancellationPolicy";
 import { refreshCatalogsAfterWrite } from "@/lib/query-client";
 import { matchesOwnerDirectoryTab, ownerWhatsAppUrl, type OwnerDirectoryTab } from "@/lib/owner-directory";
 import { PartnerAccountActions, PhotographerAccounts } from "@/components/admin/PartnerAccounts";
@@ -705,6 +706,9 @@ function SubmissionReviewModal({
                   checkOutTime: s.checkOutTime,
                   dailyPrices: s.dailyPrices,
                   seasonalDisclaimer: s.seasonalDisclaimer,
+                  cancellationWindowEnabled: s.cancellationWindowEnabled,
+                  cancellationWindowHours: s.cancellationWindowHours,
+                  bookingPolicyText: s.bookingPolicyText,
                 }}
               />
 
@@ -751,13 +755,23 @@ function SubmissionReviewModal({
                     </div>
                   )}
                   <div className="rounded-xl bg-slate-900/70 border border-slate-700/60 p-3">
-                    <p className="text-[11px] text-slate-400 mb-1">سياسة الإلغاء وتنويه المواسم</p>
-                    <p className="font-semibold text-white">
-                      {s.cancellationWindowEnabled
-                        ? `إلغاء مجاني قبل ${toAr(s.cancellationWindowHours ?? 24)} ساعة`
-                        : "لا توجد نافذة إلغاء مجاني"}
-                    </p>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-[11px] text-slate-400 mb-1">سياسة إلغاء الحجز وتنويه المواسم</p>
+                    {(() => {
+                      const policy = formatCancellationPolicySummary(s);
+                      return (
+                        <div className="space-y-1">
+                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            policy.enabled
+                              ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                              : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                          }`}>
+                            {policy.badge}
+                          </span>
+                          <p className="font-semibold text-white text-xs leading-relaxed">{policy.text}</p>
+                        </div>
+                      );
+                    })()}
+                    <p className="text-xs text-slate-400 mt-1">
                       تنويه الأسعار الموسمية: {s.seasonalDisclaimer === false ? "غير مفعّل" : "مفعّل"}
                     </p>
                   </div>
@@ -4337,6 +4351,9 @@ interface ProviderSubmission {
   ownerName?: string | null;
   ownerPhone?: string | null;
   ownerEmail?: string | null;
+  cancellationWindowEnabled?: boolean;
+  cancellationWindowHours?: number | null;
+  bookingPolicyText?: string | null;
 }
 
 function ProviderReviewModal({
@@ -4557,6 +4574,24 @@ function ProviderReviewModal({
               )}
             </div>
           ) : null}
+          <div className="bg-muted/50 rounded-xl p-3 space-y-1.5">
+            <p className="text-muted-foreground text-xs">سياسة إلغاء الحجز</p>
+            {(() => {
+              const policy = formatCancellationPolicySummary(sub);
+              return (
+                <div className="space-y-1">
+                  <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                    policy.enabled
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                      : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  }`}>
+                    {policy.badge}
+                  </span>
+                  <p className="font-semibold text-foreground leading-relaxed">{policy.text}</p>
+                </div>
+              );
+            })()}
+          </div>
           <div className="bg-muted/50 rounded-xl p-3 space-y-1.5">
             <p className="text-muted-foreground text-xs">العقد والشروط</p>
             <p className="font-semibold text-foreground">

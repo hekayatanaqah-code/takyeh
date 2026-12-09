@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { formatDualDate } from "@/lib/hijri";
 import { contractMoney, contractTermsText, contractSignerDefaults } from "@/lib/digitalContracts";
 import { SAUDI_RIYAL_FONT_CSS } from "@/lib/saudiCurrencyFont";
+import { formatCancellationPolicySummary } from "@/lib/cancellationPolicy";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -22,6 +23,10 @@ export interface ContractBooking {
   chaletWhatsapp?: string | null;
   chaletLogoUrl?: string | null;
   contractTerms?: string | null;
+  cancellationWindowEnabled?: boolean | null;
+  cancellationWindowHours?: number | null;
+  cancellationPolicyText?: string | null;
+  bookingPolicyText?: string | null;
   bookingDate: string;
   durationDays: number;
   period: string | null;
@@ -234,10 +239,25 @@ export function ContractLetterhead({
         </table>
       </div>
 
-      {/* ── Terms & Conditions ── */}
+      {/* ── Terms & Conditions + Cancellation Policy ── */}
       <div style={{ padding: 20, borderBottom: `1px solid ${C.border}` }}>
         <p style={secHead}>الشروط والأحكام</p>
         <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: 11, color: C.fg, lineHeight: 1.8 }}>{contractTermsText(booking.contractTerms)}</p>
+        {(() => {
+          const policy = formatCancellationPolicySummary({
+            cancellationWindowEnabled: booking.cancellationWindowEnabled,
+            cancellationWindowHours: booking.cancellationWindowHours,
+            bookingPolicyText: booking.cancellationPolicyText ?? booking.bookingPolicyText,
+          });
+          return (
+            <div style={{ marginTop: 12, padding: "10px 12px", borderRadius: 8, background: policy.enabled ? "#ecfdf5" : "#fffbeb", border: `1px solid ${policy.enabled ? "#a7f3d0" : "#fde68a"}` }}>
+              <p style={{ margin: "0 0 4px", fontSize: 11, fontWeight: 700, color: policy.enabled ? "#065f46" : "#92400e" }}>
+                سياسة إلغاء الحجز ({policy.badge})
+              </p>
+              <p style={{ margin: 0, fontSize: 11, color: C.fg, lineHeight: 1.7 }}>{policy.text}</p>
+            </div>
+          );
+        })()}
       </div>
 
       {/* ── Signature & ID ── */}
@@ -584,9 +604,30 @@ export default function ContractPage() {
         </div>
 
         {/* Policies */}
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2">
-          <h3 className="font-bold text-sm text-amber-800">📋 الشروط والأحكام</h3>
-          <p className="whitespace-pre-wrap text-sm font-medium text-amber-950 leading-7">{contractTermsText(booking.contractTerms)}</p>
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3">
+          <div className="space-y-1.5">
+            <h3 className="font-bold text-sm text-amber-800">📋 الشروط والأحكام</h3>
+            <p className="whitespace-pre-wrap text-sm font-medium text-amber-950 leading-7">{contractTermsText(booking.contractTerms)}</p>
+          </div>
+          {(() => {
+            const policy = formatCancellationPolicySummary({
+              cancellationWindowEnabled: booking.cancellationWindowEnabled,
+              cancellationWindowHours: booking.cancellationWindowHours,
+              bookingPolicyText: booking.cancellationPolicyText ?? booking.bookingPolicyText,
+            });
+            return (
+              <div className={`rounded-xl border p-3 space-y-1 ${
+                policy.enabled
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-950"
+                  : "bg-white/80 border-amber-300 text-amber-950"
+              }`}>
+                <p className="font-bold text-xs">
+                  سياسة إلغاء الحجز — {policy.badge}
+                </p>
+                <p className="text-sm font-medium leading-6">{policy.text}</p>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Signer Info */}

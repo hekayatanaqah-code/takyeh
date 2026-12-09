@@ -2,6 +2,8 @@ import { confirmMediaRemoval } from "@/components/confirm-media-removal";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { fromAr, toAr, registrationPhoneDigits, localRegistrationPhone } from "@/lib/utils";
 import { arabicServiceCategoryLabel } from "@/lib/serviceCategoryLabel";
+import { CancellationPolicyField } from "@/components/owner/CancellationPolicyField";
+import { NON_CANCELLABLE_POLICY_TEXT, type CancellationPolicyValue } from "@/lib/cancellationPolicy";
 import {
   SERVICE_WIZARD_TOTAL, firstErrorStep, stepForField, validateServiceStep, validateServiceWizard,
 } from "@/lib/serviceWizard";
@@ -127,6 +129,11 @@ export default function AddServiceProvider() {
     requiresInsurance: false,
     insuranceAmount: "",
   });
+  const [cancellationPolicy, setCancellationPolicy] = useState<CancellationPolicyValue>({
+    cancellationWindowEnabled: false,
+    cancellationWindowHours: null,
+    bookingPolicyText: NON_CANCELLABLE_POLICY_TEXT,
+  });
 
   const [logo, setLogo] = useState<UploadedPhoto | null>(null);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
@@ -246,6 +253,11 @@ export default function AddServiceProvider() {
       dailyCapacity: editingSubmission.dailyCapacity == null ? "" : String(editingSubmission.dailyCapacity),
       requiresInsurance: Boolean(editingSubmission.requiresInsurance),
       insuranceAmount: editingSubmission.insuranceAmount == null ? "" : String(editingSubmission.insuranceAmount),
+    });
+    setCancellationPolicy({
+      cancellationWindowEnabled: Boolean(editingSubmission.cancellationWindowEnabled),
+      cancellationWindowHours: editingSubmission.cancellationWindowHours ?? null,
+      bookingPolicyText: editingSubmission.bookingPolicyText ?? NON_CANCELLABLE_POLICY_TEXT,
     });
     setCustomCategory(isKnownCategory ? "" : arabicServiceCategoryLabel(submissionCategory, ""));
     setRegionSelectVal(matchedRegion);
@@ -571,6 +583,9 @@ export default function AddServiceProvider() {
         videoUrl: video?.url || undefined,
         coverageTags: resolvedCoverageTags,
         customFeatureTags,
+        cancellationWindowEnabled: cancellationPolicy.cancellationWindowEnabled,
+        cancellationWindowHours: cancellationPolicy.cancellationWindowHours,
+        bookingPolicyText: cancellationPolicy.bookingPolicyText,
       };
       const r = await fetch(
         editSubmissionId
@@ -976,6 +991,12 @@ export default function AddServiceProvider() {
                   </div>
                 )}
               </div>
+
+              {/* Cancellation Policy */}
+              <CancellationPolicyField
+                value={cancellationPolicy}
+                onChange={setCancellationPolicy}
+              />
 
               {/* Description */}
               <div className="space-y-1.5">

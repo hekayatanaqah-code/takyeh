@@ -9,6 +9,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { CancellationPolicyField } from "@/components/owner/CancellationPolicyField";
+import { NON_CANCELLABLE_POLICY_TEXT } from "@/lib/cancellationPolicy";
 import { formatDualDate } from "@/lib/hijri";
 import { DualCalendarPicker } from "@/components/ui/DualCalendarPicker";
 import { BASE, apiFetch } from "@/components/owner/owner-api";
@@ -345,8 +347,8 @@ export function ResubmitDialog({
         logoUrl:            chaletLogoUrl.trim()      || null,
         ownerRevisionNote:  ownerRevisionNote.trim()  || null,
         cancellationWindowEnabled,
-        cancellationWindowHours: cancellationWindowHours ? Number(cancellationWindowHours) : 24,
-        bookingPolicyText: bookingPolicyText.trim() || null,
+        cancellationWindowHours: cancellationWindowEnabled && cancellationWindowHours ? Number(cancellationWindowHours) : null,
+        bookingPolicyText: cancellationWindowEnabled ? (bookingPolicyText.trim() || null) : NON_CANCELLABLE_POLICY_TEXT,
       };
       if (pricePerNight) body.pricePerNight = Number(pricePerNight);
       if (priceMorning)  body.priceMorning  = Number(priceMorning);
@@ -565,45 +567,18 @@ export function ResubmitDialog({
           </div>
 
           {/* ── Section: Cancellation Policy ── */}
-          <div className="space-y-3">
-            <p className="text-xs font-bold text-muted-foreground uppercase tracking-wide border-b pb-1.5">سياسة الإلغاء (اختياري)</p>
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 px-3.5 py-3">
-              <div>
-                <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">تفعيل نافذة الإلغاء المجاني</p>
-                <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">يُتيح للعميل إلغاء حجزه واسترداد العربون كاملاً خلال المهلة المحددة</p>
-              </div>
-              <Switch
-                checked={cancellationWindowEnabled}
-                onCheckedChange={setCancellationWindowEnabled}
-              />
-            </div>
-            {cancellationWindowEnabled && (
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold">مدة نافذة الإلغاء (بالساعات)</label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={168}
-                  value={cancellationWindowHours}
-                  onChange={(e) => setCancellationWindowHours(e.target.value)}
-                  placeholder="24"
-                  dir="ltr"
-                  className="text-right h-9 w-32"
-                />
-                <p className="text-[11px] text-muted-foreground">مثال: ٢٤ ساعة = يوم كامل من وقت الحجز</p>
-              </div>
-            )}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold">نص سياسة الحجز الظاهر للعملاء (اختياري)</label>
-              <textarea
-                value={bookingPolicyText}
-                onChange={(e) => setBookingPolicyText(e.target.value)}
-                placeholder="مثال: الإلغاء مجاني خلال ٢٤ ساعة من الحجز. بعدها يُحتجز العربون."
-                rows={2}
-                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm text-right resize-none focus:outline-none focus:ring-2 focus:ring-primary/40"
-              />
-            </div>
-          </div>
+          <CancellationPolicyField
+            value={{
+              cancellationWindowEnabled,
+              cancellationWindowHours: cancellationWindowHours ? Number(cancellationWindowHours) : null,
+              bookingPolicyText,
+            }}
+            onChange={(next) => {
+              setCancellationWindowEnabled(next.cancellationWindowEnabled);
+              setCancellationWindowHours(next.cancellationWindowHours != null ? String(next.cancellationWindowHours) : "");
+              setBookingPolicyText(next.bookingPolicyText);
+            }}
+          />
 
           {/* ── Section: Owner Revision Note ── */}
           <div className="space-y-2 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800/30 px-3.5 py-3">

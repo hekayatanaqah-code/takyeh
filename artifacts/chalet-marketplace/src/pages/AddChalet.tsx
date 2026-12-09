@@ -6,6 +6,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { checkPropertyIdentity, checkPropertySocialAccount, useCreateSubmission } from "@workspace/api-client-react";
 import PropertyTimePicker from "@/components/PropertyTimePicker";
+import { CancellationPolicyField } from "@/components/owner/CancellationPolicyField";
+import { NON_CANCELLABLE_POLICY_TEXT, type CancellationPolicyValue } from "@/lib/cancellationPolicy";
 import { toast } from "@/hooks/use-toast";
 import { Navbar } from "@/components/layout/Navbar";
 import { AddonPaymentModal } from "@/components/AddonPaymentModal";
@@ -207,6 +209,11 @@ export default function AddChalet() {
   const [suggestedCategoryName, setSuggestedCategoryName] = useState("");
   const [sections, setSections] = useState("");
   const [legalAccepted, setLegalAccepted] = useState(false);
+  const [cancellationPolicy, setCancellationPolicy] = useState<CancellationPolicyValue>({
+    cancellationWindowEnabled: false,
+    cancellationWindowHours: null,
+    bookingPolicyText: NON_CANCELLABLE_POLICY_TEXT,
+  });
 
   /* ── Bedrooms / Guests ── */
   const [hasBedrooms, setHasBedrooms] = useState(false);
@@ -483,6 +490,11 @@ export default function AddChalet() {
     setMaxGuestsInput(editSub.maxGuests != null ? String(editSub.maxGuests) : "");
     setMorningCheckIn(editSub.morningCheckIn ?? "");
     setMorningCheckOut(editSub.morningCheckOut ?? "");
+    setCancellationPolicy({
+      cancellationWindowEnabled: Boolean((editSub as any).cancellationWindowEnabled),
+      cancellationWindowHours: (editSub as any).cancellationWindowHours ?? null,
+      bookingPolicyText: (editSub as any).bookingPolicyText ?? NON_CANCELLABLE_POLICY_TEXT,
+    });
     setEveningCheckIn(editSub.eveningCheckIn ?? "");
     setEveningCheckOut(editSub.eveningCheckOut ?? "");
     setFullDayCheckIn(editSub.fullDayCheckIn ?? "");
@@ -763,6 +775,9 @@ export default function AddChalet() {
       socialLink: form.socialLink,
       descriptionAr: form.descriptionAr,
       termsAndConditions: form.termsAndConditions.trim(),
+      cancellationWindowEnabled: cancellationPolicy.cancellationWindowEnabled,
+      cancellationWindowHours: cancellationPolicy.cancellationWindowHours,
+      bookingPolicyText: cancellationPolicy.bookingPolicyText,
       pricePerNight: 0,
       maxGuests: maxGuestsInput ? Number(maxGuestsInput) : null,
       bedrooms: hasBedrooms && bedroomCount ? Number(bedroomCount) : null,
@@ -1467,6 +1482,12 @@ export default function AddChalet() {
                         اكتب كل شرط في سطر مستقل. تظهر هذه الشروط في صفحة الشاليه وفي رسالة تأكيد الحجز.
                       </p>
                     </div>
+
+                    {/* ── Cancellation Policy ── */}
+                    <CancellationPolicyField
+                      value={cancellationPolicy}
+                      onChange={setCancellationPolicy}
+                    />
                   </div>
                 </div>
 

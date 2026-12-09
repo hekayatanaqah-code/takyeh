@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import type { DiamondData } from "@/components/chalet/ChaletDiamondContent";
+import { formatCancellationPolicySummary } from "@/lib/cancellationPolicy";
 import { DualCalendarPicker } from "@/components/ui/DualCalendarPicker";
 import { formatDateWithHijri, toGregorianStr } from "@/lib/hijri";
 import { useGlobalSeasons } from "@/hooks/useGlobalSeasons";
@@ -282,6 +283,33 @@ export default function ChaletBooking() {
                 )}
               </div>
             )}
+
+            {/* Cancellation Policy (shown clearly before booking confirmation) */}
+            {(() => {
+              const policy = formatCancellationPolicySummary(chalet);
+              return (
+                <div style={{
+                  background: policy.enabled ? "#ecfdf5" : "#fffbeb",
+                  borderRadius: 16,
+                  border: `1.5px solid ${policy.enabled ? "#a7f3d0" : "#fde68a"}`,
+                  padding: "16px 20px",
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
+                    <span style={{ fontWeight: 700, fontSize: 14, color: policy.enabled ? "#065f46" : "#92400e" }}>
+                      سياسة إلغاء الحجز
+                    </span>
+                    <span style={{
+                      fontSize: 11, fontWeight: 700, padding: "2px 10px", borderRadius: 999,
+                      background: policy.enabled ? "#d1fae5" : "#fef3c7",
+                      color: policy.enabled ? "#065f46" : "#92400e",
+                    }}>
+                      {policy.badge}
+                    </span>
+                  </div>
+                  <p style={{ margin: 0, fontSize: 13, color: "#1f2937", lineHeight: 1.7 }}>{policy.text}</p>
+                </div>
+              );
+            })()}
 
             {/* Book button (large, on form) */}
             {phone ? (

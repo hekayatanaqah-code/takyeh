@@ -10,6 +10,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { PublicServiceCatalog } from "@/components/owner/ServiceCatalogPanels";
+import { formatCancellationPolicySummary } from "@/lib/cancellationPolicy";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -31,6 +32,9 @@ interface ServiceProvider {
   createdAt: string;
   isAdminPreview?: boolean;
   previewStatus?: string;
+  cancellationWindowEnabled?: boolean;
+  cancellationWindowHours?: number | null;
+  bookingPolicyText?: string | null;
 }
 
 interface ServiceCatItem {
@@ -339,6 +343,28 @@ export default function ProviderDetail() {
 
               {/* Contact CTA */}
               <div className="space-y-3 pt-2">
+                {(() => {
+                  const policy = formatCancellationPolicySummary(provider);
+                  return (
+                    <div className={`rounded-xl px-4 py-3 border ${
+                      policy.enabled
+                        ? "bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40"
+                        : "bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/40"
+                    }`}>
+                      <p className="text-xs font-bold text-foreground mb-1 flex items-center justify-between gap-2">
+                        <span>سياسة إلغاء الحجز</span>
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] ${
+                          policy.enabled
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"
+                            : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+                        }`}>
+                          {policy.badge}
+                        </span>
+                      </p>
+                      <p className="text-xs sm:text-sm text-foreground/90 leading-relaxed">{policy.text}</p>
+                    </div>
+                  );
+                })()}
                 <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 rounded-xl px-4 py-3">
                   <p className="text-sm text-amber-800 dark:text-amber-200 font-medium flex items-center gap-2">
                     <Shield className="w-4 h-4 shrink-0" />

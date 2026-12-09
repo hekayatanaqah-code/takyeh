@@ -9,6 +9,14 @@ import { CreateServiceCityRequestBody } from "@workspace/api-zod";
 import { CityRequestError, createCityRequest } from "../lib/service-city-requests";
 import { includeOwnerActivityKind } from "../lib/owner-activity-registration";
 import { isAdminPreviewRequest } from "../lib/admin-preview-auth";
+import {
+  getServiceProviderCancellationPolicies,
+  getServiceProviderCancellationPolicy,
+  getServiceSubmissionCancellationPolicies,
+  resolveCancellationPolicy,
+  saveServiceProviderCancellationPolicy,
+  saveServiceSubmissionCancellationPolicy,
+} from "../lib/cancellation-policy";
 import { db } from "@workspace/db";
 import {
   serviceProviderSubmissionsTable,
@@ -143,6 +151,8 @@ router.get("/service-contract/:appointmentId", async (req, res) => {
       contractSignatureDataUrl: serviceAppointmentsTable.contractSignatureDataUrl,
       contractSignedAt: serviceAppointmentsTable.contractSignedAt,
       businessName: serviceProvidersTable.businessName,
+      providerId: serviceProvidersTable.id,
+      submissionId: serviceProvidersTable.submissionId,
       city: serviceProvidersTable.city,
       whatsappNumber: serviceProvidersTable.whatsappNumber,
       logoUrl: serviceProvidersTable.logoUrl,
@@ -155,7 +165,14 @@ router.get("/service-contract/:appointmentId", async (req, res) => {
     .where(eq(serviceAppointmentsTable.id, appointmentId))
     .limit(1);
   if (!row || !row.requiresContract) return res.status(404).json({ error: "العقد غير موجود" });
-  return res.json(row);
+  const policy = await getServiceProviderCancellationPolicy(row.providerId, row.submissionId);
+  return res.json({
+    ...row,
+    cancellationWindowEnabled: policy.cancellationWindowEnabled,
+    cancellationWindowHours: policy.cancellationWindowHours,
+    bookingPolicyText: policy.bookingPolicyText,
+    cancellationPolicyText: policy.bookingPolicyText,
+  });
 });
 
 router.post("/service-contract/:appointmentId/sign", async (req, res) => {
@@ -326,7 +343,11 @@ router.get("/:id", async (req, res) => {
       .where(eq(serviceProviderSubmissionsTable.id, id))
       .limit(1);
     if (!sub) return res.status(404).json({ error: "مزود الخدمة غير موجود" });
-    return res.json(formatSubmissionPreview(sub));
+    const policies = await getServiceSubmissionCancellationPolicies([sub.id]);
+    return res.json({
+      ...formatSubmissionPreview(sub),
+      ...(policies.get(sub.id) ?? resolveCancellationPolicy(null)),
+    });
   }
 
   const [provider] = await db
@@ -338,12 +359,14 @@ router.get("/:id", async (req, res) => {
   if (provider) {
     const ownerActive = !!provider.ownerId && (await activeInventoryOwnerIds([provider.ownerId])).has(provider.ownerId);
     const publiclyVisible = provider.isActive !== false && ownerActive;
+    const policy = await getServiceProviderCancellationPolicy(provider.id, provider.submissionId);
     if (publiclyVisible) {
-      return res.json(provider);
+      return res.json({ ...provider, ...policy });
     }
     if (adminPreview) {
       return res.json({
         ...provider,
+        ...policy,
         isAdminPreview: true,
         previewStatus: provider.isActive === false ? "inactive" : "owner_inactive",
       });
@@ -357,7 +380,13 @@ router.get("/:id", async (req, res) => {
       .from(serviceProviderSubmissionsTable)
       .where(eq(serviceProviderSubmissionsTable.id, id))
       .limit(1);
-    if (sub) return res.json(formatSubmissionPreview(sub));
+    if (sub) {
+      const policies = await getServiceSubmissionCancellationPolicies([sub.id]);
+      return res.json({
+        ...formatSubmissionPreview(sub),
+        ...(policies.get(sub.id) ?? resolveCancellationPolicy(null)),
+      });
+    }
   }
 
   return res.status(404).json({ error: "مزود الخدمة غير موجود" });
@@ -390,6 +419,9 @@ router.post("/submit", requireAuth, async (req: any, res) => {
     insuranceAmount: insuranceAmountInput,
     coverageTags: z.array(z.string()).min(1, "يرجى إضافة نطاق الخدمة").default([]),
     customFeatureTags: z.array(z.string()).default([]),
+    cancellationWindowEnabled: z.boolean().optional(),
+    cancellationWindowHours: z.number().int().min(1).max(720).nullable().optional(),
+    bookingPolicyText: z.string().trim().max(500).nullable().optional(),
   });
 
   const parsed = schema.safeParse(req.body);
@@ -510,7 +542,13 @@ router.post("/submit", requireAuth, async (req: any, res) => {
     return res.status(403).json({ error: "تعذر إضافة الخدمة ضمن السعة الحالية. راجع حدود الباقة وحالة الاشتراك.", upgradeRequired: true });
   }
 
-  return res.status(201).json(row);
+  const policy = await saveServiceSubmissionCancellationPolicy(row.id, {
+    cancellationWindowEnabled: data.cancellationWindowEnabled,
+    cancellationWindowHours: data.cancellationWindowHours,
+    bookingPolicyText: data.bookingPolicyText,
+  });
+
+  return res.status(201).json({ ...row, ...policy });
 });
 
 /* ── Owner: my submissions ─────────────────────────── */
@@ -523,7 +561,8 @@ router.get("/my/submissions", requireAuth, async (req: any, res) => {
       ne(serviceProviderSubmissionsTable.status, "approved"),
     ))
     .orderBy(serviceProviderSubmissionsTable.createdAt);
-  return res.json(rows.reverse());
+  const policies = await getServiceSubmissionCancellationPolicies(rows.map((r) => r.id));
+  return res.json(rows.reverse().map((r) => ({ ...r, ...(policies.get(r.id) ?? resolveCancellationPolicy(null)) })));
 });
 
 /* ── Owner: one pending submission ─────────────────── */
@@ -538,7 +577,8 @@ router.get("/my/submissions/:id", requireAuth, async (req: any, res) => {
   if (!submission || submission.ownerId !== req.user.id) {
     return res.status(404).json({ error: "الطلب غير موجود" });
   }
-  return res.json(submission);
+  const policies = await getServiceSubmissionCancellationPolicies([submission.id]);
+  return res.json({ ...submission, ...(policies.get(submission.id) ?? resolveCancellationPolicy(null)) });
 });
 
 /* ── Owner: update own pending submission ──────────── */
@@ -579,6 +619,9 @@ router.patch("/my/submissions/:id", requireAuth, async (req: any, res) => {
     insuranceAmount: insuranceAmountInput,
     coverageTags: z.array(z.string()).min(1, "يرجى إضافة نطاق الخدمة").optional(),
     customFeatureTags: z.array(z.string()).optional(),
+    cancellationWindowEnabled: z.boolean().optional(),
+    cancellationWindowHours: z.number().int().min(1).max(720).nullable().optional(),
+    bookingPolicyText: z.string().trim().max(500).nullable().optional(),
   });
 
   const parsed = schema.safeParse(req.body);
@@ -628,15 +671,30 @@ router.patch("/my/submissions/:id", requireAuth, async (req: any, res) => {
     });
   }
 
+  const {
+    cancellationWindowEnabled,
+    cancellationWindowHours,
+    bookingPolicyText,
+    ...submissionUpdate
+  } = parsed.data;
   const [updated] = await updateRecords(db, serviceProviderSubmissionsTable, {
-      ...parsed.data,
+      ...submissionUpdate,
       ...insuranceConfig,
       status: "pending",
       adminNote: null,
     }, eq(serviceProviderSubmissionsTable.id, id));
 
+  let policy = (await getServiceSubmissionCancellationPolicies([id])).get(id) ?? resolveCancellationPolicy(null);
+  if (cancellationWindowEnabled !== undefined || cancellationWindowHours !== undefined || bookingPolicyText !== undefined) {
+    policy = await saveServiceSubmissionCancellationPolicy(id, {
+      cancellationWindowEnabled: cancellationWindowEnabled ?? policy.cancellationWindowEnabled,
+      cancellationWindowHours: cancellationWindowHours !== undefined ? cancellationWindowHours : policy.cancellationWindowHours,
+      bookingPolicyText: bookingPolicyText !== undefined ? bookingPolicyText : policy.bookingPolicyText,
+    });
+  }
+
   await cleanupDetachedMedia(submission, updated);
-  return res.json(updated);
+  return res.json({ ...updated, ...policy });
 });
 
 /* ── Owner: delete own pending submission ─────────── */
@@ -664,7 +722,10 @@ router.get("/my/approved", requireAuth, async (req: any, res) => {
     .from(serviceProvidersTable)
     .where(eq(serviceProvidersTable.ownerId, req.user.id))
     .orderBy(serviceProvidersTable.createdAt);
-  return res.json(rows.reverse());
+  const policies = await getServiceProviderCancellationPolicies(
+    rows.map((r) => ({ providerId: r.id, submissionId: r.submissionId })),
+  );
+  return res.json(rows.reverse().map((r) => ({ ...r, ...(policies.get(r.id) ?? resolveCancellationPolicy(null)) })));
 });
 
 /* ── Owner: toggle active for approved provider ───── */
@@ -751,6 +812,9 @@ router.patch("/my/approved/:id", requireAuth, async (req: any, res) => {
     coverageTags: z.array(z.string()).optional(),
     customFeatureTags: z.array(z.string()).optional(),
     photoCaptions: z.array(z.string()).optional(),
+    cancellationWindowEnabled: z.boolean().optional(),
+    cancellationWindowHours: z.number().int().min(1).max(720).nullable().optional(),
+    bookingPolicyText: z.string().trim().max(500).nullable().optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(422).json({ error: "بيانات غير صحيحة", fieldErrors: parsed.error.flatten().fieldErrors });
@@ -765,19 +829,36 @@ router.patch("/my/approved/:id", requireAuth, async (req: any, res) => {
     });
   }
 
+  const {
+    cancellationWindowEnabled,
+    cancellationWindowHours,
+    bookingPolicyText,
+    ...providerUpdate
+  } = parsed.data;
   const [updated] = await updateRecords(db, serviceProvidersTable, {
-    ...parsed.data,
+    ...providerUpdate,
     ...insuranceConfig,
   }, eq(serviceProvidersTable.id, id));
+  let policy = await getServiceProviderCancellationPolicy(id, provider.submissionId);
+  if (cancellationWindowEnabled !== undefined || cancellationWindowHours !== undefined || bookingPolicyText !== undefined) {
+    policy = await saveServiceProviderCancellationPolicy(id, {
+      cancellationWindowEnabled: cancellationWindowEnabled ?? policy.cancellationWindowEnabled,
+      cancellationWindowHours: cancellationWindowHours !== undefined ? cancellationWindowHours : policy.cancellationWindowHours,
+      bookingPolicyText: bookingPolicyText !== undefined ? bookingPolicyText : policy.bookingPolicyText,
+    });
+    if (provider.submissionId) {
+      await saveServiceSubmissionCancellationPolicy(provider.submissionId, policy);
+    }
+  }
   // Registration and published activity are mirrors of the same live media.
   const mediaPatch = Object.fromEntries(["logoUrl", "galleryPhotos", "videoUrl"]
-    .filter(key => key in parsed.data).map(key => [key, (parsed.data as Record<string, unknown>)[key]]));
+    .filter(key => key in providerUpdate).map(key => [key, (providerUpdate as Record<string, unknown>)[key]]));
   if (provider.submissionId && Object.keys(mediaPatch).length) {
     await db.update(serviceProviderSubmissionsTable).set(mediaPatch)
       .where(eq(serviceProviderSubmissionsTable.id, provider.submissionId));
   }
   await cleanupDetachedMedia(provider, updated);
-  return res.json(updated);
+  return res.json({ ...updated, ...policy });
 });
 
 /* ── Owner: provider-scoped review management ────────── */

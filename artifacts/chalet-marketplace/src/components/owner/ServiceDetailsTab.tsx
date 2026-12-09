@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ServicePrimaryCitySelector } from "@/components/service/ServicePrimaryCitySelector";
 import { Switch } from "@/components/ui/switch";
+import { CancellationPolicyField } from "@/components/owner/CancellationPolicyField";
+import { NON_CANCELLABLE_POLICY_TEXT } from "@/lib/cancellationPolicy";
 import { Textarea } from "@/components/ui/textarea";
 import { ServiceCoverageEditor } from "@/components/service/ServiceCoverageEditor";
 import { ServiceActivityDetailsSection, ServiceDetailsStickySave } from "@/components/owner/ServiceActivityDetailsSection";
@@ -123,6 +125,9 @@ export function ServiceDetailsTab() {
         includeElectronicSignature: provider.includeElectronicSignature !== false,
         insuranceAmount: provider.insuranceAmount == null ? "" : String(provider.insuranceAmount),
         videoUrl: provider.videoUrl ?? "",
+        cancellationWindowEnabled: Boolean(provider.cancellationWindowEnabled),
+        cancellationWindowHours: provider.cancellationWindowHours ?? null,
+        bookingPolicyText: provider.bookingPolicyText ?? NON_CANCELLABLE_POLICY_TEXT,
       });
       setCoverageTags([...new Set<string>(provider.coverageTags ?? [])]);
       setFeatureTags((provider.customFeatureTags ?? []).map((tag: string) => toAr(tag)));
@@ -171,6 +176,11 @@ export function ServiceDetailsTab() {
           galleryPhotos,
           photoCaptions,
           videoUrl: currentForm.videoUrl || null,
+          cancellationWindowEnabled: Boolean(currentForm.cancellationWindowEnabled),
+          cancellationWindowHours: currentForm.cancellationWindowEnabled ? (currentForm.cancellationWindowHours ?? null) : null,
+          bookingPolicyText: currentForm.cancellationWindowEnabled
+            ? (currentForm.bookingPolicyText || null)
+            : NON_CANCELLABLE_POLICY_TEXT,
         }),
       });
       if (!r.ok) throw new Error();
@@ -425,6 +435,22 @@ export function ServiceDetailsTab() {
           </div>
           <Switch checked={Boolean(form.requiresContract)} onCheckedChange={checked => setForm({ ...form, requiresContract: checked })} />
         </div>
+      </div>
+      <div className="mt-3">
+        <CancellationPolicyField
+          value={{
+            cancellationWindowEnabled: Boolean(form.cancellationWindowEnabled),
+            cancellationWindowHours: form.cancellationWindowHours ?? null,
+            bookingPolicyText: form.bookingPolicyText ?? NON_CANCELLABLE_POLICY_TEXT,
+          }}
+          onChange={(next) => setForm({
+            ...form,
+            cancellationWindowEnabled: next.cancellationWindowEnabled,
+            cancellationWindowHours: next.cancellationWindowHours,
+            bookingPolicyText: next.bookingPolicyText,
+          })}
+          disabled={isReadOnly}
+        />
       </div>
     </>
   );

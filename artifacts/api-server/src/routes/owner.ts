@@ -3,6 +3,7 @@ import { insertRecords, updateRecords, writeRecords } from "@workspace/db/mutati
 import { ownerBroadcastPreferencesTable } from "@workspace/db";
 import { sqlInteger,sqlArrayFallback,sqlEmptyTextArray,sqlEmptyJsonArray,sqlText,sqlBoolean,sqlRegex,sqlOwnerId } from "@workspace/db/sql-expressions";
 import { supportMessagesQueryTable,supportRequestsQueryTable } from "@workspace/db/runtime-models";
+import { resolveCancellationPolicy, normalizeCancellationPolicyInput } from "../lib/cancellation-policy";
 import { Router } from "express";
 import { lockResource } from "@workspace/db/transaction-lock";
 import staffHoldingsRouter from "./staff-holdings";
@@ -411,6 +412,9 @@ router.get("/contract/:bookingId", async (req, res) => {
     morning_check_in: string | null; morning_check_out: string | null;
     evening_check_in: string | null; evening_check_out: string | null;
     full_day_check_in: string | null; full_day_check_out: string | null;
+    cancellation_window_enabled: boolean | null;
+    cancellation_window_hours: number | null;
+    booking_policy_text: string | null;
   }>(sql`
     SELECT b.id, b.owner_id, b.client_name, b.client_phone, b.booking_date, b.duration_days, b.period,
            b.total_price, b.deposit_paid, b.insurance_fee,
@@ -421,7 +425,8 @@ router.get("/contract/:bookingId", async (req, res) => {
            b.insurance_received,
            s.morning_check_in, s.morning_check_out,
            s.evening_check_in, s.evening_check_out,
-           s.full_day_check_in, s.full_day_check_out
+           s.full_day_check_in, s.full_day_check_out,
+           s.cancellation_window_enabled, s.cancellation_window_hours, s.booking_policy_text
     FROM owner_bookings b
     LEFT JOIN chalet_submissions s ON s.id = b.submission_id
     WHERE b.id = ${id}
@@ -469,6 +474,18 @@ router.get("/contract/:bookingId", async (req, res) => {
     chaletWhatsapp: row.whatsapp_number ?? null,
     chaletLogoUrl: row.logo_url ?? null,
     contractTerms: row.terms_and_conditions ?? null,
+    ...(() => {
+      const policy = resolveCancellationPolicy({
+        cancellationWindowEnabled: row.cancellation_window_enabled,
+        cancellationWindowHours: row.cancellation_window_hours,
+        bookingPolicyText: row.booking_policy_text,
+      });
+      return {
+        cancellationWindowEnabled: policy.cancellationWindowEnabled,
+        cancellationWindowHours: policy.cancellationWindowHours,
+        cancellationPolicyText: policy.bookingPolicyText,
+      };
+    })(),
     bookingDate: row.booking_date,
     durationDays: row.duration_days,
     period: row.period,
@@ -5467,9 +5484,16 @@ router.patch("/submissions/:id", requireAuth, async (req, res) => {
   if (body.sections !== undefined) updateData.sections = body.sections || null;
   if (body.termsAndConditions !== undefined) updateData.termsAndConditions = body.termsAndConditions || null;
   if (body.logoUrl !== undefined) updateData.logoUrl = body.logoUrl || null;
-  if (body.bookingPolicyText !== undefined) updateData.bookingPolicyText = body.bookingPolicyText || null;
-  if (body.cancellationWindowEnabled !== undefined) updateData.cancellationWindowEnabled = !!body.cancellationWindowEnabled;
-  if (body.cancellationWindowHours !== undefined) updateData.cancellationWindowHours = body.cancellationWindowHours ? Math.max(1, Number(body.cancellationWindowHours)) : 24;
+  if (body.bookingPolicyText !== undefined || body.cancellationWindowEnabled !== undefined || body.cancellationWindowHours !== undefined) {
+    const normalizedPolicy = normalizeCancellationPolicyInput({
+      cancellationWindowEnabled: body.cancellationWindowEnabled !== undefined ? !!body.cancellationWindowEnabled : sub.cancellationWindowEnabled,
+      cancellationWindowHours: body.cancellationWindowHours !== undefined ? body.cancellationWindowHours : sub.cancellationWindowHours,
+      bookingPolicyText: body.bookingPolicyText !== undefined ? body.bookingPolicyText : sub.bookingPolicyText,
+    });
+    updateData.cancellationWindowEnabled = normalizedPolicy.cancellationWindowEnabled;
+    updateData.cancellationWindowHours = normalizedPolicy.cancellationWindowHours;
+    updateData.bookingPolicyText = normalizedPolicy.bookingPolicyText;
+  }
   if (body.maxGuests !== undefined) updateData.maxGuests = body.maxGuests ? Number(body.maxGuests) : null;
   if (body.bedrooms !== undefined) updateData.bedrooms = body.bedrooms != null ? Number(body.bedrooms) : null;
   if (body.photos !== undefined) updateData.photos = Array.isArray(body.photos) ? body.photos : [];

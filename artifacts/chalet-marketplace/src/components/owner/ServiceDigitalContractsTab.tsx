@@ -9,6 +9,7 @@ import { ChevronDown, Camera, Loader2, FileText, Settings, Search, Eye, X, Refre
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { toAr } from "@/lib/utils";
+import { formatCancellationPolicySummary } from "@/lib/cancellationPolicy";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { createPortal } from "react-dom";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -580,7 +581,25 @@ function ServiceDigitalContractsTabInner() {
             </div>
             <div className="grid grid-cols-2 border-b border-[#e3d9cf]"><div className="p-4"><p className="text-[10px] text-[#8b5e2b] font-bold">مقدم الخدمة</p><p className="font-semibold mt-1">{provider?.businessName}</p></div><div className="p-4 border-r border-[#e3d9cf]"><p className="text-[10px] text-emerald-700 font-bold">العميل</p><p className="font-semibold mt-1">{previewBooking?.clientName ?? "عميل نموذجي"}</p><p className="text-xs text-[#75604a]" dir="ltr">{previewBooking?.clientPhone ?? ""}</p></div></div>
             {previewBooking && <div className="grid grid-cols-2 gap-3 p-5 border-b border-[#e3d9cf] text-sm"><div><span className="text-[#75604a]">تاريخ الحجز: </span><b>{formatDualDate(previewBooking.dateStr).gregorian}</b></div><div><span className="text-[#75604a]">المدة: </span><b>{serviceDurationLabel(previewBooking.duration, previewBooking.durationUnit) ?? "—"}</b></div><div className="col-span-2"><span className="text-[#75604a]">طريقة تقديم الخدمة: </span><b>{serviceDeliveryMethodLabel(previewBooking.serviceDeliveryMethod)}</b></div><div className="col-span-2"><span className="text-[#75604a]">العنوان والموقع: </span><b>{previewBooking.serviceAddress || "—"}</b></div><div className="col-span-2"><span className="text-[#75604a]">التفاصيل والملاحظات: </span><b className="whitespace-pre-wrap">{previewBooking.notes || "—"}</b></div></div>}
-            <div className="p-5"><p className="text-xs font-bold text-[#75604a] mb-3">الشروط والأحكام</p><div className="whitespace-pre-wrap leading-8 text-sm">{contractText.trim() || "لم تتم إضافة شروط وأحكام بعد."}</div></div>
+            <div className="p-5 space-y-3">
+              <div>
+                <p className="text-xs font-bold text-[#75604a] mb-3">الشروط والأحكام</p>
+                <div className="whitespace-pre-wrap leading-8 text-sm">{contractText.trim() || "لم تتم إضافة شروط وأحكام بعد."}</div>
+              </div>
+              {(() => {
+                const policy = formatCancellationPolicySummary(provider);
+                return (
+                  <div className={`rounded-xl border p-3.5 space-y-1 ${
+                    policy.enabled
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-950"
+                      : "bg-[#fdf9f6] border-[#e3d9cf] text-[#2a2018]"
+                  }`}>
+                    <p className="text-xs font-bold text-[#75604a]">سياسة إلغاء الحجز — {policy.badge}</p>
+                    <p className="text-sm font-medium leading-7">{policy.text}</p>
+                  </div>
+                );
+              })()}
+            </div>
             {includeSignature && <div className="m-5 mt-0 rounded-xl border border-[#e3d9cf] bg-[#fdf9f6] p-4 text-sm"><b>التوقيع الإلكتروني:</b> {previewBooking?.contractSigned ? "تم توقيع العقد إلكترونياً ✓" : "مساحة توقيع العميل تظهر في العقد المرسل"}</div>}
           </div>
         </DialogContent>

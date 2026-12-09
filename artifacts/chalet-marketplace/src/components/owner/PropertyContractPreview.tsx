@@ -4,6 +4,9 @@ import { ContractLetterhead, type ContractBooking } from "@/pages/ContractPage";
 export function PropertyContractPreview({ property, logoUrl }: {
   property: {
     nameAr?: string; termsAndConditions?: string | null;
+    cancellationWindowEnabled?: boolean | null;
+    cancellationWindowHours?: number | null;
+    bookingPolicyText?: string | null;
     location?: string | null; district?: string | null; whatsappNumber?: string | null;
     morningCheckIn?: string | null; morningCheckOut?: string | null;
     eveningCheckIn?: string | null; eveningCheckOut?: string | null;
@@ -19,6 +22,9 @@ export function PropertyContractPreview({ property, logoUrl }: {
     chaletName: property.nameAr || "اسم العقار", chaletLocation: property.location,
     chaletDistrict: property.district, chaletWhatsapp: property.whatsappNumber,
     chaletLogoUrl: logoUrl || null, contractTerms: property.termsAndConditions,
+    cancellationWindowEnabled: property.cancellationWindowEnabled ?? false,
+    cancellationWindowHours: property.cancellationWindowHours ?? null,
+    bookingPolicyText: property.bookingPolicyText ?? null,
     bookingDate: today, durationDays: 1, period: "full_day",
     totalPrice: "1200", depositPaid: "300", insuranceFee: "200", insuranceReceived: false,
     contractSigned: false, contractSignerName: null, contractSignerId: null,

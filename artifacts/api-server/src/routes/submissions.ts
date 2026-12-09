@@ -14,6 +14,7 @@ import { includeOwnerActivityKind } from "../lib/owner-activity-registration";
 import { checkPropertyIdentity } from "../lib/property-identity";
 import { normalizeCustomerPhone } from "../lib/customerPhone";
 import { hasPropertySocialConflict, socialAccountIdentity } from "../lib/property-social-account";
+import { normalizeCancellationPolicyInput } from "../lib/cancellation-policy";
 
 const whatsappSchema = z.string().regex(/^[0-9٠-٩۰-۹]+$/, "رقم الواتساب يقبل الأرقام فقط")
   .transform(normalizeCustomerPhone).pipe(z.string().regex(/^05\d{8}$/, "رقم واتساب غير صحيح"));
@@ -56,6 +57,9 @@ const SubmissionBodyStrict = CreateSubmissionBody.extend({
   eveningCheckOut: z.string().optional().nullable(),
   fullDayCheckIn: z.string().optional().nullable(),
   fullDayCheckOut: z.string().optional().nullable(),
+  cancellationWindowEnabled: z.boolean().optional(),
+  cancellationWindowHours: z.number().int().min(1).max(720).nullable().optional(),
+  bookingPolicyText: z.string().trim().max(500).nullable().optional(),
 });
 
 const router = Router();
@@ -375,6 +379,11 @@ router.post("/", async (req, res) => {
       eveningCheckOut: data.eveningCheckOut || null,
       fullDayCheckIn: data.fullDayCheckIn || null,
       fullDayCheckOut: data.fullDayCheckOut || null,
+      ...normalizeCancellationPolicyInput({
+        cancellationWindowEnabled: data.cancellationWindowEnabled,
+        cancellationWindowHours: data.cancellationWindowHours,
+        bookingPolicyText: data.bookingPolicyText,
+      }),
       trialEndsAt: ownerAccess?.subscription.plan === "trial" ? ownerAccess.subscription.expiresAt : null,
     }, { returning: { id: chaletSubmissionsTable.id } });
   });
@@ -467,6 +476,9 @@ router.patch("/:id", async (req, res) => {
     ownerRevisionNote: z.string().nullable().optional(),
     propertyType: z.string().trim().nullable().optional(),
     suggestedCategoryName: z.string().nullable().optional(),
+    cancellationWindowEnabled: z.boolean().optional(),
+    cancellationWindowHours: z.number().int().min(1).max(720).nullable().optional(),
+    bookingPolicyText: z.string().trim().max(500).nullable().optional(),
   }).safeParse(req.body);
 
   if (!body.success) return res.status(400).json({ error: "بيانات غير صحيحة" });
@@ -557,6 +569,16 @@ router.patch("/:id", async (req, res) => {
   if (d.maxGuests     !== undefined) updateSet.maxGuests = d.maxGuests ?? null;
   if (d.bedrooms      !== undefined) updateSet.bedrooms = d.bedrooms ?? null;
   if (d.termsAndConditions !== undefined) updateSet.termsAndConditions = d.termsAndConditions ?? null;
+  if (d.cancellationWindowEnabled !== undefined || d.cancellationWindowHours !== undefined || d.bookingPolicyText !== undefined) {
+    const normalizedPolicy = normalizeCancellationPolicyInput({
+      cancellationWindowEnabled: d.cancellationWindowEnabled ?? currentSub?.cancellationWindowEnabled,
+      cancellationWindowHours: d.cancellationWindowHours !== undefined ? d.cancellationWindowHours : currentSub?.cancellationWindowHours,
+      bookingPolicyText: d.bookingPolicyText !== undefined ? d.bookingPolicyText : currentSub?.bookingPolicyText,
+    });
+    updateSet.cancellationWindowEnabled = normalizedPolicy.cancellationWindowEnabled;
+    updateSet.cancellationWindowHours = normalizedPolicy.cancellationWindowHours;
+    updateSet.bookingPolicyText = normalizedPolicy.bookingPolicyText;
+  }
   if (d.ownerRevisionNote !== undefined) updateSet.ownerRevisionNote = d.ownerRevisionNote ?? null;
   if (d.propertyType !== undefined) {
     if (d.propertyType === "__other__") {

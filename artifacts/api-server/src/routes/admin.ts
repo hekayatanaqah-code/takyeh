@@ -10,6 +10,11 @@ import photographyAdminRouter from "./photography-admin";
 import partnerAccountsRouter from "./admin-partner-accounts";
 import ownerServicesAdminRouter from "./owner-services-admin";
 import { inventoryOwnerNames, inventoryOwnerProfiles } from "../lib/inventory-owner-names";
+import {
+  getServiceSubmissionCancellationPolicies,
+  resolveCancellationPolicy,
+  saveServiceProviderCancellationPolicy,
+} from "../lib/cancellation-policy";
 import multer from "multer";
 import sharp from "sharp";
 import { ObjectStorageService } from "#object-storage";
@@ -2165,8 +2170,10 @@ router.get("/service-submissions", requireChaletApprovalsAdmin, async (_req, res
   ]);
   const categoryLabels = new Map(categories.map(category => [category.key, category.labelAr]));
   const regionNames = new Map(regions.map(region => [region.id, region.name]));
+  const policies = await getServiceSubmissionCancellationPolicies(rows.map((r) => r.id));
   return res.json(rows.reverse().map(row => {
     const profile = row.ownerId ? ownerProfiles.get(row.ownerId) : undefined;
+    const policy = policies.get(row.id) ?? resolveCancellationPolicy(null);
     return {
       ...row,
       categoryLabel: categoryLabels.get(row.category) ?? null,
@@ -2174,6 +2181,7 @@ router.get("/service-submissions", requireChaletApprovalsAdmin, async (_req, res
       ownerName: profile?.name ?? null,
       ownerPhone: profile?.phone ?? null,
       ownerEmail: profile?.email ?? null,
+      ...policy,
     };
   }));
 });
@@ -2305,6 +2313,20 @@ router.patch("/service-submissions/:id/status", requireChaletApprovalsAdmin, asy
     return res.status(409).json({
       error: "تعذر ربط الطلب تلقائياً لوجود أكثر من مزود مطابق",
     });
+  }
+  if (body.data.status === "approved") {
+    const [publishedProvider] = await db
+      .select({ id: serviceProvidersTable.id })
+      .from(serviceProvidersTable)
+      .where(eq(serviceProvidersTable.submissionId, id))
+      .limit(1);
+    if (publishedProvider) {
+      const subPolicies = await getServiceSubmissionCancellationPolicies([id]);
+      const policy = subPolicies.get(id);
+      if (policy) {
+        await saveServiceProviderCancellationPolicy(publishedProvider.id, policy);
+      }
+    }
   }
 
   if (notice) await notifySubmissionDecision(notice, (details, message) => req.log.warn(details, message));

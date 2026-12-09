@@ -19,6 +19,7 @@ import { toGregorianStr } from "@/lib/hijri";
 import { useGlobalSeasons } from "@/hooks/useGlobalSeasons";
 import { usePropertyPriceQuote, quotePriceText } from "@/hooks/usePropertyPriceQuote";
 import { PropertyPeriodPrice } from "@/components/chalet/PropertyOfferPrice";
+import { formatCancellationPolicySummary } from "@/lib/cancellationPolicy";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -85,6 +86,9 @@ export interface DiamondData {
   /* per-day-of-week pricing: { morning: {"0":200,"5":400,...}, evening:{...}, fullday:{...} } */
   dailyPrices?: Record<string, Record<string, number>> | null;
   seasonalDisclaimer?: boolean | null;
+  cancellationWindowEnabled?: boolean | null;
+  cancellationWindowHours?: number | null;
+  bookingPolicyText?: string | null;
 }
 
 /* ─── Lightbox ─── */
@@ -178,12 +182,15 @@ function BookingPanel({ data }: { data: DiamondData }) {
     if (date) { try { dateLine = toHijri(new Date(date)); } catch { dateLine = date; } }
     const slotLabel = slots.find(s => s.key === period)?.label ?? "";
     const slotPrice = priceQuote.data ? quotePriceText(priceQuote.data) : slots.find(s => s.key === period)?.price ?? "";
+    const policy = formatCancellationPolicySummary(data);
+    const policyLine = `\nسياسة إلغاء الحجز: ${policy.text}`;
     const termsBlock = terms.length ? "\n\n📋 شروط الشاليه:\n" + terms.map(t => `• ${t}`).join("\n") : "";
     const msg = [
       `السلام عليكم، أرغب في حجز شاليه: ${data.nameAr}`,
       dateLine  && `📅 التاريخ: ${dateLine}`,
       slotLabel && `🕐 الفترة: ${slotLabel}`,
       slotPrice && `💰 السعر: ${slotPrice}`,
+      policyLine,
       termsBlock,
     ].filter(Boolean).join("\n");
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, "_blank");
@@ -306,6 +313,30 @@ function BookingPanel({ data }: { data: DiamondData }) {
             </div>
           </div>
         )}
+        {(() => {
+          const policy = formatCancellationPolicySummary(data);
+          return (
+            <div className={`rounded-xl border px-4 py-3 space-y-1 ${
+              policy.enabled
+                ? "border-emerald-600/40 bg-emerald-950/30"
+                : "border-amber-700/40 bg-amber-950/30"
+            }`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-sm font-bold ${policy.enabled ? "text-emerald-300" : "text-amber-300"}`}>
+                  سياسة إلغاء الحجز
+                </span>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                  policy.enabled
+                    ? "bg-emerald-500/20 text-emerald-200"
+                    : "bg-amber-500/20 text-amber-200"
+                }`}>
+                  {policy.badge}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-stone-200 leading-relaxed">{policy.text}</p>
+            </div>
+          );
+        })()}
         {terms.length > 0 && (
           <div className="rounded-xl border border-amber-700/40 bg-amber-950/30 overflow-hidden">
             <button type="button" onClick={() => setOpen(v => !v)}
