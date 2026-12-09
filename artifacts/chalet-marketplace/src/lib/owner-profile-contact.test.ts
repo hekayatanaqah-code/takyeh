@@ -17,7 +17,8 @@ test("stored Saudi international numbers are displayed locally without changing 
 
 test("mobile and email cannot be empty or malformed before save or verification", () => {
   assert.ok(profileContactErrors("", "owner@example.com").phone);
-  assert.ok(profileContactErrors("0512345678", " ").email);
+  assert.deepEqual(profileContactErrors("0512345678", ""), { phone: "", email: "" });
+  assert.deepEqual(profileContactErrors("0512345678", "   "), { phone: "", email: "" });
   assert.ok(profileContactErrors("05123", "bad-email").phone);
   assert.ok(profileContactErrors("0512345678", "bad-email").email);
   assert.deepEqual(profileContactErrors("0512345678", " owner@example.com "), { phone: "", email: "" });

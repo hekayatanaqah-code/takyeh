@@ -261,21 +261,37 @@ export function OwnerProfileTab() {
     } finally { setSaving(false); }
   }
 
-  /* ── Step 1: verify password & send OTP ── */
-  async function handleSendOtp() {
+  /* ── Step 1: verify current password & save contact changes directly (no email SMTP OTP required) ── */
+  async function handleConfirmPasswordAndSave() {
     if (!validateContacts()) return;
-    if (!securePw) { toast({ title: "كلمة المرور مطلوبة", variant: "destructive" }); return; }
+    if (!securePw) { toast({ title: "كلمة المرور الحالية مطلوبة", variant: "destructive" }); return; }
+    if (showPwSection && (newPw || confirmPw)) {
+      if (newPw.length < 6) { toast({ title: "كلمة المرور الجديدة يجب أن تكون ٦ أحرف على الأقل", variant: "destructive" }); return; }
+      if (newPw !== confirmPw) { toast({ title: "كلمتا المرور غير متطابقتين", variant: "destructive" }); return; }
+    }
     setSendingOtp(true);
     try {
-      const body: Record<string, string> = { currentPassword: securePw };
-      if (emailChanged) body.newEmail = email.trim();
-      else if (phoneChanged) body.newPhone = phone.trim();
-      const r = await apiFetch("/owner/profile/request-change", { method: "POST", body: JSON.stringify(body) });
+      const body: Record<string, string> = {
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        email: email.trim().toLowerCase(),
+        currentPassword: securePw,
+        sensitiveChange: "true",
+      };
+      if (showPwSection && newPw) {
+        body.newPassword = newPw;
+      }
+      const r = await apiFetch("/owner/profile", { method: "PUT", body: JSON.stringify(body) });
       const d = await r.json();
-      if (!r.ok) { toast({ title: "خطأ", description: d.error ?? "فشل التحقق", variant: "destructive" }); return; }
-      setOtpSentTo(d.otpSentTo ?? "");
-      setSecureStep("otp");
-      setSecureOtp("");
+      if (!r.ok) { toast({ title: "خطأ", description: d.error ?? "تعذّر حفظ التغييرات", variant: "destructive" }); return; }
+      toast({ title: "تم الحفظ ✓", description: "تم تحديث بيانات حسابك بنجاح" });
+      setInitName(fullName.trim());
+      setInitPhone(phone.trim());
+      setInitEmail(email.trim().toLowerCase());
+      setCurrentPw(""); setNewPw(""); setConfirmPw(""); setShowPwSection(false);
+      setSecureStep("idle");
+      setSecurePw(""); setSecureOtp("");
+      void profileQueryClient.invalidateQueries({ queryKey: ["owner", "profile-btype"] });
     } finally { setSendingOtp(false); }
   }
 
@@ -366,10 +382,10 @@ export function OwnerProfileTab() {
               </p>
             </div>
 
-            {/* Email — editable */}
+            {/* Email — optional & editable */}
             <div className="space-y-1.5">
               <label htmlFor="owner-profile-email" className="text-sm font-semibold flex items-center gap-1.5">
-                البريد الإلكتروني <span className="text-destructive" aria-hidden="true">*</span>
+                البريد الإلكتروني <span className="font-normal text-foreground/70">(اختياري)</span>
                 {emailChanged && <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-bold">تم التغيير</span>}
               </label>
               <Input
@@ -378,21 +394,20 @@ export function OwnerProfileTab() {
                 onChange={(e) => setEmail(e.target.value)}
                 onBlur={() => setContactTouched((current) => ({ ...current, email: true }))}
                 className="text-right"
-                placeholder="example@email.com"
+                placeholder="example@email.com (اختياري)"
                 type="email"
                 dir="ltr"
-                required
                 autoComplete="email"
                 aria-invalid={contactTouched.email && !!contactErrors.email}
                 aria-describedby="owner-profile-email-help"
               />
               <p id="owner-profile-email-help" className={`text-sm leading-6 ${contactTouched.email && contactErrors.email ? "text-destructive" : "text-foreground/80"}`}>
-                {contactTouched.email && contactErrors.email ? contactErrors.email : "مطلوب: بريدك الذي تستقبل عليه رسائل التحقق وتنبيهات الحساب."}
+                {contactTouched.email && contactErrors.email ? contactErrors.email : "اختياري: يمكنك تركه فارغاً أو إضافته لتنبيهات الحساب."}
               </p>
               {sensitiveChanged && (
                 <p className="text-xs text-amber-600 flex items-center gap-1">
                   <Shield className="w-3 h-3 shrink-0" />
-                  لحماية حسابك، نطلب كلمة المرور ورمز تحقق عند تغيير الجوال أو البريد.
+                  لحماية حسابك، نطلب تأكيد كلمة المرور الحالية عند تغيير رقم الجوال أو البريد الإلكتروني.
                 </p>
               )}
             </div>
@@ -656,7 +671,7 @@ export function OwnerProfileTab() {
                   className="text-right pl-10"
                   placeholder="••••••••"
                   autoFocus
-                  onKeyDown={(e) => { if (e.key === "Enter") handleSendOtp(); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") handleConfirmPasswordAndSave(); }}
                 />
                 <button type="button" onClick={() => setShowSecPw(v => !v)} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" tabIndex={-1}>
                   {showSecPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -666,9 +681,9 @@ export function OwnerProfileTab() {
 
             <div className="flex gap-3">
               <Button variant="outline" className="flex-1" onClick={cancelSecure} disabled={sendingOtp}>إلغاء</Button>
-              <Button className="flex-1 gap-2" onClick={handleSendOtp} disabled={sendingOtp || !securePw}>
-                {sendingOtp ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                التحقق وإرسال الرمز
+              <Button className="flex-1 gap-2" onClick={handleConfirmPasswordAndSave} disabled={sendingOtp || !securePw}>
+                {sendingOtp ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                تأكيد وحفظ التغييرات
               </Button>
             </div>
           </div>

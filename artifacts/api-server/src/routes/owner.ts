@@ -920,22 +920,26 @@ router.put("/profile", async (req, res) => {
   if ((req.user as { isImpersonated?: boolean } | undefined)?.isImpersonated) {
     return res.status(403).json({ error: "تعديل البيانات الشخصية متاح للمالك فقط، وليس أثناء الدخول الإداري نيابة عنه" });
   }
+  const optionalEmailSchema = z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() : v),
+    z.union([z.literal(""), z.null(), z.string().email("أدخل بريداً إلكترونياً صحيحاً")]).optional(),
+  );
   const contacts = z.object({
     phone: z.string().regex(/^05\d{8}$/, "رقم الجوال مطلوب ويجب أن يكون ١٠ أرقام تبدأ بـ ٠٥").optional(),
-    email: z.string().trim().email("البريد الإلكتروني مطلوب ويجب أن يكون صحيحاً").optional(),
+    email: optionalEmailSchema,
   }).safeParse(req.body);
   if (!contacts.success) return res.status(400).json({ error: contacts.error.issues[0]?.message ?? "تحقّق من بيانات التواصل" });
-  if (req.body.sensitiveChange === "true" && (!contacts.data.phone || !contacts.data.email)) {
-    return res.status(400).json({ error: "رقم الجوال والبريد الإلكتروني مطلوبان" });
+  if (req.body.sensitiveChange === "true" && !contacts.data.phone) {
+    return res.status(400).json({ error: "رقم الجوال مطلوب ويجب أن يكون ١٠ أرقام تبدأ بـ ٠٥" });
   }
   try {
     const userId = req.user?.id;
     const ownerAccount = await resolveOwnerApplication(req);
-    const currentEmail = ownerAccount?.email ?? null;
+    const currentEmail = ownerAccount?.email ?? "";
     const ownerIds = userId ? await getOwnerIds(req) : [];
 
     /* ── Path C: Replit OIDC owner (no owner_applications) — direct update via chalet_submissions ── */
-    if (!currentEmail) {
+    if (!ownerAccount) {
       if (!userId) return res.status(404).json({ error: "لم يتم العثور على حساب مرتبط بهذا المستخدم" });
 
       /* Verify this user has at least one property or service record */
@@ -978,28 +982,60 @@ router.put("/profile", async (req, res) => {
     const { fullName, phone, email: newEmail, currentPassword, newPassword, otp, otpTarget, sensitiveChange } = req.body as Record<string, string>;
     if (!fullName?.trim()) return res.status(400).json({ error: "الاسم الكامل مطلوب" });
 
-    /* ── Path A: Sensitive change (email / phone) — requires OTP ── */
+    /* ── Path A: Sensitive change (email / phone) — verified via current password (or legacy OTP) ── */
     if (sensitiveChange === "true") {
-      if (!otp?.trim()) return res.status(400).json({ error: "رمز التحقق مطلوب" });
-      if (!otpTarget?.trim()) return res.status(400).json({ error: "هدف التحقق مفقود" });
-      const valid = await _verifyOtp(otpTarget.trim().toLowerCase(), otp.trim());
-      if (!valid) return res.status(400).json({ error: "رمز التحقق غير صحيح أو انتهت صلاحيته" });
-
       const newPhoneClean = phone !== undefined ? (phone ?? "").trim() : null;
-      const newEmailClean = newEmail ? newEmail.trim().toLowerCase() : null;
-      const otpTargetClean = otpTarget.trim().toLowerCase();
-      if (!ownerAccount) return res.status(404).json({ error: "لم يتم العثور على حساب مرتبط بهذا المستخدم" });
+      const emailProvided = req.body.email !== undefined;
+      const newEmailClean = emailProvided ? ((newEmail ?? "").trim().toLowerCase() || null) : undefined;
 
-      if (newEmailClean && newEmailClean !== currentEmail.toLowerCase()) {
-        if (otpTargetClean !== newEmailClean) {
-          return res.status(400).json({ error: "رمز التحقق غير مرتبط بالبريد الإلكتروني الجديد" });
+      if (otp?.trim()) {
+        if (!otpTarget?.trim()) return res.status(400).json({ error: "هدف التحقق مفقود" });
+        const valid = await _verifyOtp(otpTarget.trim().toLowerCase(), otp.trim());
+        if (!valid) return res.status(400).json({ error: "رمز التحقق غير صحيح أو انتهت صلاحيته" });
+        const otpTargetClean = otpTarget.trim().toLowerCase();
+        if (newEmailClean && newEmailClean !== currentEmail.toLowerCase()) {
+          if (otpTargetClean !== newEmailClean) {
+            return res.status(400).json({ error: "رمز التحقق غير مرتبط بالبريد الإلكتروني الجديد" });
+          }
+        } else if (newPhoneClean !== null && currentEmail && otpTargetClean !== currentEmail.toLowerCase()) {
+          return res.status(400).json({ error: "رمز التحقق غير مرتبط بهذا الحساب" });
         }
-      } else if (newPhoneClean !== null && otpTargetClean !== currentEmail.toLowerCase()) {
-        return res.status(400).json({ error: "رمز التحقق غير مرتبط بهذا الحساب" });
+      } else {
+        if (!currentPassword) {
+          return res.status(400).json({ error: "كلمة المرور الحالية مطلوبة لتأكيد التغيير" });
+        }
+        const pwResult = await db.execute(
+          sql`SELECT password_hash FROM owner_applications WHERE id = ${ownerAccount.id} LIMIT 1`
+        );
+        const pwRow = ((pwResult as any).rows as Array<{ password_hash: string }>)[0];
+        if (!pwRow?.password_hash) {
+          return res.status(400).json({ error: "هذا الحساب لا يملك كلمة مرور — تواصل مع الدعم" });
+        }
+        const match = await bcrypt.compare(currentPassword, pwRow.password_hash);
+        if (!match) {
+          return res.status(400).json({ error: "كلمة المرور الحالية غير صحيحة" });
+        }
       }
+
+      if (newPassword && newPassword.length < 6) {
+        return res.status(400).json({ error: "كلمة المرور الجديدة يجب أن تكون ٦ أحرف على الأقل" });
+      }
+      const nextPasswordHash = newPassword ? await bcrypt.hash(newPassword, 10) : null;
 
       try {
         await db.transaction(async (tx) => {
+          if (newPhoneClean !== null) {
+            const duplicatePhone = await tx.execute(
+              sql`SELECT id
+                  FROM owner_applications
+                  WHERE phone = ${newPhoneClean}
+                    AND id != ${ownerAccount.id}
+                  LIMIT 1`
+            );
+            if (((duplicatePhone as any).rows as Array<{ id: number }>)[0]) {
+              throw new Error("DUPLICATE_OWNER_PHONE");
+            }
+          }
           if (newEmailClean && newEmailClean !== currentEmail.toLowerCase()) {
             await lockResource(tx, "identity", newEmailClean.toLowerCase());
             const duplicateEmail = await tx.execute(
@@ -1012,42 +1048,23 @@ router.put("/profile", async (req, res) => {
             if (((duplicateEmail as any).rows as Array<{ id: number }>)[0]) {
               throw new Error("DUPLICATE_OWNER_EMAIL");
             }
-            if (newPhoneClean !== null) {
-              await tx.execute(
-                sql`UPDATE owner_applications
-                    SET full_name = ${fullName.trim()},
-                        phone = ${newPhoneClean},
-                        email = ${newEmailClean}
-                    WHERE id = ${ownerAccount.id}`
-              );
-            } else {
-              await tx.execute(
-                sql`UPDATE owner_applications
-                    SET full_name = ${fullName.trim()},
-                        email = ${newEmailClean}
-                    WHERE id = ${ownerAccount.id}`
-              );
-            }
-          } else {
-            if (newPhoneClean !== null) {
-              await tx.execute(
-                sql`UPDATE owner_applications
-                    SET full_name = ${fullName.trim()},
-                        phone = ${newPhoneClean}
-                    WHERE id = ${ownerAccount.id}`
-              );
-            } else {
-              await tx.execute(
-                sql`UPDATE owner_applications
-                    SET full_name = ${fullName.trim()}
-                    WHERE id = ${ownerAccount.id}`
-              );
-            }
           }
+
+          await tx.execute(
+            sql`UPDATE owner_applications
+                SET full_name = ${fullName.trim()},
+                    phone = COALESCE(${newPhoneClean}, phone),
+                    email = CASE WHEN ${emailProvided} THEN ${newEmailClean ?? null} ELSE email END,
+                    password_hash = COALESCE(${nextPasswordHash}, password_hash)
+                WHERE id = ${ownerAccount.id}`
+          );
         });
       } catch (error) {
         if (error instanceof Error && error.message === "DUPLICATE_OWNER_EMAIL") {
           return res.status(409).json({ error: "هذا البريد الإلكتروني مسجّل لدى حساب آخر" });
+        }
+        if (error instanceof Error && error.message === "DUPLICATE_OWNER_PHONE") {
+          return res.status(409).json({ error: "رقم الجوال مسجّل لدى حساب آخر" });
         }
         throw error;
       }
@@ -1339,18 +1356,19 @@ router.post("/profile/request-change", async (req, res): Promise<void> => {
       res.status(404).json({ error: "لم يتم العثور على الحساب" });
       return;
     }
-    const currentEmail = ownerAccount.email;
+    const currentEmail = ownerAccount.email ?? "";
 
     const { currentPassword, newEmail, newPhone } = req.body as Record<string, string>;
-    if (newEmail !== undefined && !z.string().trim().email().safeParse(newEmail).success) {
-      res.status(400).json({ error: "البريد الإلكتروني مطلوب ويجب أن يكون صحيحاً" });
+    const normalizedNewEmail = typeof newEmail === "string" ? newEmail.trim().toLowerCase() : undefined;
+    if (normalizedNewEmail && !z.string().email().safeParse(normalizedNewEmail).success) {
+      res.status(400).json({ error: "أدخل بريداً إلكترونياً صحيحاً" });
       return;
     }
     if (!currentPassword) {
       res.status(400).json({ error: "كلمة المرور الحالية مطلوبة" });
       return;
     }
-    if (!newEmail && !newPhone) {
+    if (normalizedNewEmail === undefined && !newPhone) {
       res.status(400).json({ error: "يرجى تحديد البريد الإلكتروني أو رقم الجوال الجديد" });
       return;
     }
@@ -1380,26 +1398,20 @@ router.post("/profile/request-change", async (req, res): Promise<void> => {
 
     const ownerName = pwRow.full_name ?? "صاحب الحساب";
 
-    /* ── Changing email ── */
-    if (newEmail) {
-      const emailLower = newEmail.trim().toLowerCase();
-      if (emailLower === currentEmail.toLowerCase()) {
-        res.status(400).json({ error: "البريد الإلكتروني الجديد هو نفس الحالي" });
-        return;
+    /* ── Changing / clearing email — password verification suffices (no SMTP OTP dependency) ── */
+    if (normalizedNewEmail !== undefined) {
+      if (normalizedNewEmail) {
+        const taken = await db.execute(sql`SELECT id FROM owner_applications WHERE lower(email) = ${normalizedNewEmail} AND id != ${ownerAccount.id} LIMIT 1`);
+        if (((taken as any).rows as any[]).length > 0) {
+          res.status(409).json({ error: "هذا البريد الإلكتروني مسجّل لدى حساب آخر" });
+          return;
+        }
       }
-      const taken = await db.execute(sql`SELECT id FROM owner_applications WHERE lower(email) = ${emailLower} AND id != ${ownerAccount.id} LIMIT 1`);
-      if (((taken as any).rows as any[]).length > 0) {
-        res.status(409).json({ error: "هذا البريد الإلكتروني مسجّل لدى حساب آخر" });
-        return;
-      }
-      const code = _genCode();
-      await _createOtp(emailLower, code);
-      await sendOtpEmail(emailLower, ownerName, code);
-      res.json({ ok: true, otpSentTo: emailLower, isNewEmail: true });
+      res.json({ ok: true, requiresOtp: false, otpSentTo: normalizedNewEmail || "", isNewEmail: true });
       return;
     }
 
-    /* ── Changing phone ── */
+    /* ── Changing phone — password verification suffices (no SMTP OTP dependency) ── */
     if (newPhone) {
       const phoneClean = newPhone.trim();
       const curPhoneR = await db.execute(sql`SELECT phone FROM owner_applications WHERE id = ${ownerAccount.id} LIMIT 1`);
@@ -1413,11 +1425,7 @@ router.post("/profile/request-change", async (req, res): Promise<void> => {
         res.status(409).json({ error: "رقم الجوال مسجّل لدى حساب آخر" });
         return;
       }
-      /* No SMS service — send OTP to current email */
-      const code = _genCode();
-      await _createOtp(currentEmail, code);
-      await sendOtpEmail(currentEmail, ownerName, code);
-      res.json({ ok: true, otpSentTo: currentEmail, isNewEmail: false });
+      res.json({ ok: true, requiresOtp: false, otpSentTo: "", isNewEmail: false });
       return;
     }
   } catch (err) {

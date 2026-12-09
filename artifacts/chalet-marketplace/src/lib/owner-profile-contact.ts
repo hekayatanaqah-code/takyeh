@@ -17,8 +17,9 @@ export function localContactPhone(value: string): string {
 }
 
 export function profileContactErrors(phone: string, email: string) {
+  const trimmedEmail = email.trim();
   return {
     phone: !phone.trim() ? "رقم الجوال مطلوب." : !/^05\d{8}$/.test(phone) ? "أدخل رقم جوال من ١٠ أرقام يبدأ بـ ٠٥." : "",
-    email: !email.trim() ? "البريد الإلكتروني مطلوب." : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? "أدخل بريداً إلكترونياً صحيحاً." : "",
+    email: !trimmedEmail ? "" : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail) ? "أدخل بريداً إلكترونياً صحيحاً." : "",
   };
 }
