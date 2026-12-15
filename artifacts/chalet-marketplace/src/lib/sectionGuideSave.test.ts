@@ -72,12 +72,13 @@ test("admin upload awaits publication and retains the draft URL on save errors",
   assert.ok(!source.includes("تم الرفع، اضغط للتغيير"));
 });
 
-test("guide actions share the navigation row instead of reserving a separate full-width line", () => {
+test("guide actions sit in a dedicated bar below full-width scrollable tabs without crowding mobile", () => {
   const toolbar = readFileSync(new URL("../components/owner/SectionGuideToolbar.tsx", import.meta.url), "utf8");
   const navigation = readFileSync(new URL("../components/owner/OwnerSubnav.tsx", import.meta.url), "utf8");
   const dashboard = readFileSync(new URL("../pages/Dashboard.tsx", import.meta.url), "utf8");
   const service = readFileSync(new URL("../components/owner/ServiceManagementNavigation.tsx", import.meta.url), "utf8");
   assert.ok(navigation.includes("data-guide-navigation"));
+  assert.ok(navigation.includes("flex-col"));
   assert.ok(navigation.includes("{actions}"));
   assert.ok(!toolbar.includes("mb-4"));
   assert.ok(!toolbar.includes("flex w-full"));
@@ -86,4 +87,8 @@ test("guide actions share the navigation row instead of reserving a separate ful
   assert.equal((toolbar.match(/<SectionGuideButton /g) ?? []).length, 1);
   assert.equal((dashboard.match(/actions={<SectionGuideToolbar/g) ?? []).length, 2);
   assert.ok(service.includes("actions={<SectionGuideToolbar"));
+  const chaletsIndex = dashboard.indexOf('{ id: "chalets"');
+  const calendarIndex = dashboard.indexOf('{ id: "calendar"');
+  const seasonsIndex = dashboard.indexOf('{ id: "seasons"');
+  assert.ok(chaletsIndex > 0 && calendarIndex > chaletsIndex && calendarIndex < seasonsIndex, "calendar tab must appear immediately after chalets");
 });

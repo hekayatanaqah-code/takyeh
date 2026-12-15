@@ -647,10 +647,10 @@ export default function Dashboard() {
 
   const allTabs = [
     { id: "chalets",   label: "عقاراتي",             icon: <Building2 className="w-4 h-4" /> },
+    { id: "calendar",  label: "التقويم والحجوزات",   icon: <Calendar className="w-4 h-4" /> },
     { id: "seasons",   label: "المواسم والأعياد",    icon: <Sun className="w-4 h-4" /> },
     { id: "offers",    label: "العروض والخصومات",   icon: <Tag className="w-4 h-4" /> },
     { id: "reviews",   label: "التقييمات",            icon: <Star className="w-4 h-4" /> },
-    { id: "calendar",  label: "التقويم والحجوزات",   icon: <Calendar className="w-4 h-4" /> },
     { id: "deposits",  label: "إدارة التأمينات",       icon: <Lock className="w-4 h-4" /> },
     { id: "customers", label: "قاعدة العملاء",        icon: <UserCheck className="w-4 h-4" /> },
     { id: "services",  label: "إدارة الخدمات والمرافق", icon: <Plus className="w-4 h-4" /> },

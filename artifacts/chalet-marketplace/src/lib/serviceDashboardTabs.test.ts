@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { hasServiceInsurance, serviceDashboardTabs } from "./serviceDashboardTabs";
 
-it("restores the complete service navigation even for all activities", () => {
+it("restores the complete service navigation even for all activities and places calendar second", () => {
   const ids = serviceDashboardTabs([], true).map(v => v.id);
-  for (const id of ["details", "catalog", "seasons", "offers", "reviews", "calendar", "quickSales", "customers", "messages"] as const) {
+  assert.equal(ids[0], "details");
+  assert.equal(ids[1], "calendar");
+  for (const id of ["details", "calendar", "catalog", "seasons", "offers", "reviews", "quickSales", "customers", "messages"] as const) {
     assert.ok(ids.includes(id), id);
   }
 });
