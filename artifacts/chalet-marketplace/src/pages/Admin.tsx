@@ -7139,6 +7139,8 @@ function DirectAddTab({ mode }: { mode: DirectAddMode }) {
   const [newOwner, setNewOwner]           = useState({ fullName: "", phone: "", email: "", password: "", confirmPassword: "" });
   const [showNewOwnerPw, setShowNewOwnerPw]   = useState(false);
   const [showNewOwnerCPw, setShowNewOwnerCPw] = useState(false);
+  const [newOwnerBusinessType, setNewOwnerBusinessType] = useState<"both" | "chalet" | "service">("both");
+  const [newOwnerSubMode, setNewOwnerSubMode] = useState<"active_365" | "active_30" | "trial">("active_365");
   const [registeringOwner, setRegisteringOwner] = useState(false);
   const [ownerRegErr, setOwnerRegErr]     = useState<string | null>(null);
   const [ownerRegOk, setOwnerRegOk]       = useState<string | null>(null);
@@ -7275,22 +7277,33 @@ function DirectAddTab({ mode }: { mode: DirectAddMode }) {
     if (newOwner.password.length < 6) { setOwnerRegErr("كلمة المرور يجب أن تكون ٦ أحرف على الأقل"); return; }
     if (newOwner.password !== newOwner.confirmPassword) { setOwnerRegErr("كلمتا المرور غير متطابقتين"); return; }
     const phone = normalizeOwnerPhone(newOwner.phone);
+    const subscriptionStatus = newOwnerSubMode === "trial" ? "trial" : "active";
+    const subscriptionDays = newOwnerSubMode === "active_30" ? 30 : 365;
     setRegisteringOwner(true);
     try {
-      const r = await apiFetch("/register-owner", { method: "POST", body: JSON.stringify({
+      const r = await apiFetch("/admin/owners", { method: "POST", body: JSON.stringify({
         fullName: newOwner.fullName.trim(),
         phone,
         email: newOwner.email.trim() || undefined,
-        password: newOwner.password
+        password: newOwner.password,
+        businessType: newOwnerBusinessType,
+        subscriptionStatus,
+        subscriptionDays,
       }) });
       const json = await r.json().catch(() => ({}));
-      if (!r.ok) { setOwnerRegErr(json.error ?? "حدث خطأ أثناء التسجيل"); }
+      if (!r.ok) { setOwnerRegErr(json.error ?? "حدث خطأ أثناء إنشاء حساب المالك"); }
       else {
-        setOwnerRegOk(newOwner.email.trim()
-          ? ` تم تسجيل "${newOwner.fullName}" وتفعيل حسابه مباشرة — يلزم فقط تحقق البريد الإلكتروني`
-          : ` تم تسجيل "${newOwner.fullName}" وتفعيل حسابه مباشرة — رقم الجوال هو المعرّف الرئيسي للحساب`);
+        const subLabel = subscriptionStatus === "active"
+          ? `اشتراك نشط (${toAr(subscriptionDays)} يوماً)`
+          : "حساب تجريبي افتراضي";
+        setOwnerRegOk(`تم إنشاء حساب «${newOwner.fullName.trim()}» وتوثيق الجوال وتفعيله مباشرة بدون رمز تحقق واتساب — ${subLabel}`);
+        if (!ownerOnly && json.ownerId) {
+          setOwnerId(json.ownerId);
+        }
         setNewOwner({ fullName:"", phone:"", email:"", password:"", confirmPassword:"" });
-        setShowNewOwner(false);
+        setNewOwnerBusinessType("both");
+        setNewOwnerSubMode("active_365");
+        setShowNewOwner(ownerOnly);
         qc.invalidateQueries({ queryKey: ["admin","owners"] });
       }
     } catch { setOwnerRegErr("فشل الاتصال بالخادم، يرجى المحاولة مرة أخرى"); }
@@ -7442,11 +7455,38 @@ function DirectAddTab({ mode }: { mode: DirectAddMode }) {
           </button>}
           {showNewOwner && (
             <div className="border border-slate-600 rounded-lg p-4 space-y-3 bg-slate-900/60">
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                تفعيل مباشر من المشرف العام: يُوثَّق الجوال تلقائياً بدون رمز تحقق عبر الواتساب (OTP) ويظهر الحساب فوراً في جدول إدارة الملاك.
+              </div>
               <p className="text-xs text-slate-400">سيُسجَّل المالك برقم جواله، ويمكن إضافة البريد الإلكتروني اختياريًا.</p>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1 col-span-2"><label className="text-xs text-slate-400">الاسم الكامل *</label><Input value={newOwner.fullName} onChange={e => setNewOwner(v => ({...v, fullName: e.target.value}))} placeholder="محمد عبدالله السليم" className="bg-slate-800 border-slate-600 text-white text-sm h-8" /></div>
                 <div className="space-y-1"><label className="text-xs text-slate-400">رقم الجوال *</label><div className="flex h-8 rounded-md border border-slate-600 bg-slate-800 overflow-hidden" dir="ltr"><span className="inline-flex items-center px-2 border-r border-slate-600 text-slate-400 text-xs font-medium select-none">+966</span><Input value={toAr(newOwner.phone)} onChange={e => setNewOwner(v => { let digits = fromAr(e.target.value).replace(/\D/g, ""); if (digits.startsWith("966")) digits = digits.slice(3); return {...v, phone: digits.replace(/^0/, "")}; })} placeholder="٥XXXXXXXX" data-no-arabic inputMode="numeric" className="flex-1 h-full border-0 rounded-none bg-transparent text-white text-sm focus-visible:ring-0" /></div></div>
                 <div className="space-y-1"><label className="text-xs text-slate-400">البريد الإلكتروني</label><Input value={newOwner.email} onChange={e => setNewOwner(v => ({...v, email: e.target.value}))} placeholder="example@email.com (اختياري)" type="email" data-no-arabic className="bg-slate-800 border-slate-600 text-white text-sm h-8" /></div>
+                <div className="space-y-1">
+                  <label className="text-xs text-slate-400">نوع النشاط</label>
+                  <select
+                    value={newOwnerBusinessType}
+                    onChange={e => setNewOwnerBusinessType(e.target.value as "both" | "chalet" | "service")}
+                    className="w-full h-8 rounded-md border border-slate-600 bg-slate-800 px-2 text-white text-xs"
+                  >
+                    <option value="both">عقارات وخدمات معاً</option>
+                    <option value="chalet">عقارات فقط</option>
+                    <option value="service">خدمات وأنشطة فقط</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-slate-400">حالة الاشتراك عند الإنشاء</label>
+                  <select
+                    value={newOwnerSubMode}
+                    onChange={e => setNewOwnerSubMode(e.target.value as "active_365" | "active_30" | "trial")}
+                    className="w-full h-8 rounded-md border border-slate-600 bg-slate-800 px-2 text-white text-xs"
+                  >
+                    <option value="active_365">اشتراك نشط (سنة كاملة)</option>
+                    <option value="active_30">اشتراك نشط (٣٠ يوماً)</option>
+                    <option value="trial">تجريبي افتراضي</option>
+                  </select>
+                </div>
                 <div className="space-y-1 col-span-2">
                   <label className="text-xs text-slate-400">كلمة المرور * (٦ أحرف على الأقل)</label>
                   <div className="relative">

@@ -1658,6 +1658,153 @@ async function permanentlyDeleteOwner(req: Request, res: Response) {
     return res.status(500).json({ error: "تعذّر إتمام الحذف؛ تم التراجع عن العملية بالكامل. أعد المحاولة أو راجع الدعم." });
   }
 }
+/* ── POST /admin/owners — Super Admin direct owner creation (bypasses WhatsApp OTP) ── */
+const AdminCreateOwnerBody = z.object({
+  fullName: z.string().trim().min(2, "الاسم الكامل مطلوب"),
+  phone: z.string().trim().min(9, "رقم الجوال مطلوب"),
+  email: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() : v),
+    z.union([z.literal(""), z.undefined(), z.null(), z.string().email("أدخل بريداً إلكترونياً صحيحاً")]),
+  ).optional(),
+  password: z.string().min(6, "كلمة المرور يجب أن تكون ٦ أحرف على الأقل"),
+  businessType: z.enum(["chalet", "service", "both"]).default("both"),
+  subscriptionStatus: z.enum(["active", "trial"]).default("active"),
+  subscriptionDays: z.coerce.number().int().min(1).max(3650).default(365),
+});
+
+function normalizeAdminOwnerPhone(raw: string): string {
+  const digits = raw
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/\D/g, "");
+  if (digits.startsWith("00966")) return `0${digits.slice(5)}`;
+  if (digits.startsWith("966")) return `0${digits.slice(3)}`;
+  if (/^5\d{8}$/.test(digits)) return `0${digits}`;
+  return digits;
+}
+
+router.post("/owners", requireSuperAdmin, async (req, res) => {
+  const parsed = AdminCreateOwnerBody.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "تحقّق من بيانات المالك" });
+  }
+  const { fullName, password, businessType, subscriptionStatus, subscriptionDays } = parsed.data;
+  const phoneClean = normalizeAdminOwnerPhone(parsed.data.phone);
+  if (!/^05\d{8}$/.test(phoneClean)) {
+    return res.status(400).json({ error: "رقم الجوال يجب أن يكون ١٠ أرقام تبدأ بـ ٠٥" });
+  }
+  const emailLower = typeof parsed.data.email === "string" && parsed.data.email.trim()
+    ? parsed.data.email.trim().toLowerCase()
+    : null;
+
+  try {
+    const existingPhone = await db.execute(
+      sql`SELECT id FROM owner_applications WHERE phone = ${phoneClean} AND deleted_at IS NULL LIMIT 1`
+    );
+    if (((existingPhone as any).rows as any[]).length > 0) {
+      return res.status(409).json({ error: "رقم الجوال مسجّل مسبقاً لدى حساب مالك آخر" });
+    }
+    if (emailLower) {
+      const existingEmail = await db.execute(
+        sql`SELECT id FROM owner_applications WHERE LOWER(email) = LOWER(${emailLower}) AND deleted_at IS NULL LIMIT 1`
+      );
+      if (((existingEmail as any).rows as any[]).length > 0) {
+        return res.status(409).json({ error: "هذا البريد الإلكتروني مسجّل مسبقاً لدى حساب مالك آخر" });
+      }
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const createdResult = await db.execute<{ id: number }>(
+      sql`INSERT INTO owner_applications
+            (full_name, business_name, business_type, phone, email, password_hash, status,
+             email_verified, email_verified_at, phone_verified, phone_verified_at)
+          VALUES (
+            ${fullName},
+            ${fullName},
+            ${businessType},
+            ${phoneClean},
+            ${emailLower},
+            ${passwordHash},
+            'approved',
+            true,
+            now(),
+            true,
+            now()
+          )
+          RETURNING id`
+    );
+    const appId = ((createdResult as any).rows as Array<{ id: number }>)[0]?.id;
+    if (!appId) {
+      return res.status(500).json({ error: "تعذّر إنشاء حساب المالك" });
+    }
+    const ownerId = `owner_${appId}`;
+
+    if (subscriptionStatus === "active") {
+      const plans = await db.select({
+        slug: subscriptionPlansTable.slug,
+        nameAr: subscriptionPlansTable.nameAr,
+        features: subscriptionPlansTable.features,
+        scope: subscriptionPlansTable.scope,
+        chaletLimit: subscriptionPlansTable.chaletLimit,
+        serviceLimit: subscriptionPlansTable.serviceLimit,
+        isActive: subscriptionPlansTable.isActive,
+      }).from(subscriptionPlansTable);
+      const activePaidPlans = plans.filter(
+        (p) => p.isActive && p.slug !== "trial" && !isArchivedSubscriptionPlan(p),
+      );
+      const chosenPlan = activePaidPlans.find((p) => p.scope !== "property") ?? activePaidPlans[0] ?? null;
+      const planSlug = chosenPlan?.slug ?? "annual";
+      const termsSnapshot = chosenPlan ? {
+        nameAr: chosenPlan.nameAr,
+        features: chosenPlan.features,
+        scope: chosenPlan.scope === "property" ? "property" as const : "full" as const,
+        chaletLimit: chosenPlan.chaletLimit,
+        serviceLimit: chosenPlan.serviceLimit,
+      } : null;
+      const expiresAt = new Date(Date.now() + subscriptionDays * 86_400_000);
+      await writeRecords(db, ownerSubscriptionsTable, {
+        ownerId,
+        plan: planSlug,
+        status: "active",
+        paymentStatus: "manual",
+        termsSnapshot,
+        expiresAt,
+      }, {
+        conflict: {
+          action: "update",
+          target: ownerSubscriptionsTable.ownerId,
+          set: {
+            plan: planSlug,
+            status: "active",
+            paymentStatus: "manual",
+            termsSnapshot,
+            expiresAt,
+          },
+        },
+      });
+    } else {
+      await getOrStartOwnerSubscription(ownerId);
+    }
+
+    return res.status(201).json({
+      ok: true,
+      id: appId,
+      ownerId,
+      fullName,
+      phone: phoneClean,
+      email: emailLower,
+      businessType,
+      phoneVerified: true,
+      emailVerified: true,
+      subscriptionStatus,
+      subscriptionDays: subscriptionStatus === "active" ? subscriptionDays : null,
+    });
+  } catch (err) {
+    console.error("[POST /admin/owners]", err);
+    return res.status(500).json({ error: "حدث خطأ أثناء إنشاء حساب المالك" });
+  }
+});
+
 router.delete("/owners/:id", requireSuperAdmin, permanentlyDeleteOwner);
 // Older open clients must explicitly confirm permanence, never silently escalate soft deletion.
 router.patch("/owners/:id/soft-delete", requireSuperAdmin, permanentlyDeleteOwner);
