@@ -12,6 +12,16 @@ test("signer defaults use the booking name and restore known customer fields ind
     { fullName: "الاسم المحفوظ", idNumber: "1000000000" });
 });
 
+test("the unnamed-booking placeholder is left blank in contract text", () => {
+  assert.equal(contractSignerDefaults({ clientName: "عميل مؤقت", prevSignerName: "عميل مؤقت" }).fullName, "");
+  const text = contractInvitationText({
+    clientName: "عميل مؤقت", propertyName: "العقار", day: "الأحد",
+    hijri: "١ جمادى الأولى", gregorian: "١ أكتوبر", period: "مسائية", link: publicContractUrl(12),
+  });
+  assert.ok(text.startsWith("مرحباً،\n"));
+  assert.doesNotMatch(text, /عميل مؤقت/);
+});
+
 test("property clauses preserve only saved property wording, including customized former defaults", () => {
   const saved = "يُلزَم المستأجر بسداد تأمين خاص بالاتفاق\nشروط أخرى للعقار الثاني";
   const clauses = propertyContractClauses(saved);

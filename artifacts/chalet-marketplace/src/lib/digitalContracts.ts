@@ -3,6 +3,12 @@ import { saudiMoneyMessage, SAUDI_RIYAL_SIGN } from "./saudiCurrency";
 /** Verified published primary URL; do not derive customer links from the preview origin. */
 export const PLATFORM_PUBLIC_ORIGIN = "https://takyeh.sa";
 
+/** The stored placeholder for unnamed bookings must never appear in customer contract text. */
+const withoutPlaceholderName = (name: string | null | undefined) => {
+  const trimmed = name?.trim() ?? "";
+  return trimmed === "عميل مؤقت" ? "" : trimmed;
+};
+
 /** Defaults only; the tenant can edit both fields before signing. */
 export function contractSignerDefaults(booking: {
   clientName?: string | null;
@@ -12,7 +18,7 @@ export function contractSignerDefaults(booking: {
   prevSignerId?: string | null;
 }) {
   return {
-    fullName: booking.contractSignerName?.trim() || booking.prevSignerName?.trim() || booking.clientName?.trim() || "",
+    fullName: withoutPlaceholderName(booking.contractSignerName) || withoutPlaceholderName(booking.prevSignerName) || withoutPlaceholderName(booking.clientName),
     idNumber: booking.contractSignerId?.trim() || booking.prevSignerId?.trim() || "",
   };
 }
@@ -56,7 +62,7 @@ export function contractInvitationText(input: {
   clientName?: string; propertyName: string; day: string; hijri: string; gregorian: string; period: string; link: string; signed?: boolean;
 }) {
   return [
-    `مرحباً ${input.clientName?.trim() || "بكم"}،`,
+    input.clientName?.trim() === "عميل مؤقت" ? "مرحباً،" : `مرحباً ${input.clientName?.trim() || "بكم"}،`,
     `بخصوص حجزكم في ${input.propertyName}:`,
     `اليوم: ${input.day}\nالتاريخ: ${input.hijri} | ${input.gregorian}\nالفترة: ${input.period}`,
     contractWhatsAppActionText(input.signed, "يرجى مراجعة بيانات العقد والشروط والأحكام، ثم تعبئة البيانات والتوقيع إلكترونياً عبر الرابط التالي:"),
