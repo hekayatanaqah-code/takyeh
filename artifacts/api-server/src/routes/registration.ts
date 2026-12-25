@@ -7,8 +7,7 @@ import { usersTable } from "@workspace/db/schema";
 import { sendOtpEmail, sendWelcomeEmail } from "../lib/email";
 import { getSession, getSessionId } from "../lib/auth";
 import { loginWithRoles, roleLoginGuard, issueVerifiedOwnerSession } from "../lib/role-login";
-import { hashPhoneOtp, normalizePhoneOtp } from "../lib/phone-otp";
-import { isPreviewPhoneOtpEnabled, issuePreviewPhoneOtp } from "../lib/preview-phone-otp";
+import { hashPhoneOtp, issuePhoneOtp, normalizePhoneOtp } from "../lib/phone-otp";
 
 const router = Router();
 
@@ -287,16 +286,16 @@ router.post("/resend-otp", async (req, res) => {
 router.post("/owner-login", roleLoginGuard, loginWithRoles);
 
 async function createPhoneOtp(phone: string) {
-  return db.transaction(async tx => {
+  await db.transaction(async tx => {
     // Serialize issuance for the same owner, including concurrent resend requests.
     await tx.execute(sql`SELECT id FROM owner_applications WHERE phone = ${phone} FOR UPDATE`);
-    return issuePreviewPhoneOtp(phone, async (codeHash, expiresAt) => {
+    await issuePhoneOtp(phone, async (codeHash, expiresAt) => {
       await tx.execute(sql`UPDATE phone_otp_tokens SET used_at = now() WHERE phone = ${phone} AND used_at IS NULL`);
       await tx.execute(
         sql`INSERT INTO phone_otp_tokens (phone, code_hash, expires_at)
             VALUES (${phone}, ${codeHash}, ${expiresAt.toISOString()})`
       );
-    }, isPreviewPhoneOtpEnabled());
+    });
   });
 }
 
@@ -350,10 +349,9 @@ router.post(["/send-phone-otp", "/owner/send-otp"], async (req, res) => {
     if (!app.email_verified) return res.status(403).json({ error: "يرجى التحقق من البريد الإلكتروني أولاً" });
     if (app.phone_verified) return res.json({ ok: true, alreadyVerified: true, maskedPhone: maskPhone(app.phone) });
 
-    const previewCode = await createPhoneOtp(app.phone);
+    await createPhoneOtp(app.phone);
 
-    res.setHeader("Cache-Control", "no-store");
-    return res.json({ ok: true, maskedPhone: maskPhone(app.phone), ...(previewCode ? { previewCode } : {}) });
+    return res.json({ ok: true, maskedPhone: maskPhone(app.phone) });
   } catch (err) {
     console.error("[send-phone-otp]", err);
     return res.status(500).json({ error: "حدث خطأ أثناء إرسال الرمز" });
@@ -422,10 +420,9 @@ router.post("/resend-phone-otp", async (req, res) => {
     if (!app) return res.status(404).json({ error: "الحساب غير موجود" });
     if (app.phone_verified) return res.json({ ok: true, alreadyVerified: true });
 
-    const previewCode = await createPhoneOtp(app.phone);
+    await createPhoneOtp(app.phone);
 
-    res.setHeader("Cache-Control", "no-store");
-    return res.json({ ok: true, maskedPhone: maskPhone(app.phone), ...(previewCode ? { previewCode } : {}) });
+    return res.json({ ok: true, maskedPhone: maskPhone(app.phone) });
   } catch (err) {
     console.error("[resend-phone-otp]", err);
     return res.status(500).json({ error: "حدث خطأ أثناء إعادة الإرسال" });
@@ -496,9 +493,8 @@ router.post("/change-phone", async (req, res): Promise<void> => {
           WHERE id = ${app.id}`
     );
 
-    const previewCode = await createPhoneOtp(newPhoneClean);
-    res.setHeader("Cache-Control", "no-store");
-    res.json({ ok: true, maskedPhone: maskPhone(newPhoneClean), ...(previewCode ? { previewCode } : {}) });
+    await createPhoneOtp(newPhoneClean);
+    res.json({ ok: true, maskedPhone: maskPhone(newPhoneClean) });
   } catch (err) {
     res.status(500).json({ error: "حدث خطأ أثناء تحديث رقم الجوال" });
   }
