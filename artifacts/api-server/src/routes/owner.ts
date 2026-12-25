@@ -10,6 +10,7 @@ import staffHoldingsRouter from "./staff-holdings";
 import quickSalesRouter from "./quick-sales";
 import { ownerFinanceSection } from "../lib/finance-section";
 import { ownerStaffGate } from "../lib/staff-access";
+import { chaletOwnership, ownedChaletIds } from "../lib/chalet-ownership";
 import { propertyOffersRouter } from "./property-offers";
 import { quotePropertyPrice } from "../lib/property-offer-pricing";
 import { staffMobileSchema, staffNationalIdSchema } from "../lib/staff-contact-validation";
@@ -2677,17 +2678,25 @@ router.patch("/chalets/:chaletId/buffer-policy", requireAuth, async (req, res) =
 
 /* ── Availability (date-slot blocking) ─────────────────────── */
 
-router.get("/availability", async (req, res) => {
-  const ownerId = req.user!.id;
-  const chaletId = req.query.chaletId ? Number(req.query.chaletId) : undefined;
+/** Answers 404/403 and returns false unless the session's owner owns the property. */
+async function requireOwnChalet(req: Request, res: Response, chaletId: number) {
+  const ownership = await chaletOwnership(chaletId, await getOwnerIds(req));
+  if (ownership === "owned") return true;
+  if (ownership === "missing") res.status(404).json({ error: "الشاليه غير موجود" });
+  else res.status(403).json({ error: "غير مصرح — العقار لا يخص حسابك" });
+  return false;
+}
 
-  const conditions = [eq(chaletAvailabilityTable.ownerId, ownerId)];
-  if (chaletId) conditions.push(eq(chaletAvailabilityTable.chaletId, chaletId));
+router.get("/availability", async (req, res) => {
+  const chaletId = req.query.chaletId ? Number(req.query.chaletId) : undefined;
+  if (chaletId !== undefined && !await requireOwnChalet(req, res, chaletId)) return;
+  const chaletIds = chaletId !== undefined ? [chaletId] : await ownedChaletIds(await getOwnerIds(req));
+  if (!chaletIds.length) return res.json([]);
 
   const rows = await db
     .select()
     .from(chaletAvailabilityTable)
-    .where(and(...conditions))
+    .where(inArray(chaletAvailabilityTable.chaletId, chaletIds))
     .orderBy(chaletAvailabilityTable.dateStr);
 
   return res.json(rows);
@@ -2705,6 +2714,7 @@ router.post("/availability", async (req, res) => {
   }).safeParse(req.body);
 
   if (!body.success) return res.status(400).json({ error: "بيانات غير صحيحة" });
+  if (!await requireOwnChalet(req, res, body.data.chaletId)) return;
 
   const existing = await db
     .select()
@@ -2713,7 +2723,6 @@ router.post("/availability", async (req, res) => {
       and(
         eq(chaletAvailabilityTable.chaletId, body.data.chaletId),
         eq(chaletAvailabilityTable.dateStr, body.data.dateStr),
-        eq(chaletAvailabilityTable.ownerId, ownerId),
       ),
     )
     .limit(1);
@@ -2735,7 +2744,6 @@ router.post("/availability", async (req, res) => {
 
 /* ── Availability: Delete Range (unblock dates) — must be before /:id ── */
 router.delete("/availability/range", async (req, res) => {
-  const ownerId = req.user!.id;
   const body = z.object({
     chaletId: z.number().int().positive(),
     startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -2744,11 +2752,11 @@ router.delete("/availability/range", async (req, res) => {
 
   if (!body.success) return res.status(400).json({ error: "بيانات غير صحيحة" });
   const { chaletId, startDate, endDate } = body.data;
+  if (!await requireOwnChalet(req, res, chaletId)) return;
 
   await db.delete(chaletAvailabilityTable)
     .where(
       and(
-        eq(chaletAvailabilityTable.ownerId, ownerId),
         eq(chaletAvailabilityTable.chaletId, chaletId),
         gte(chaletAvailabilityTable.dateStr, startDate),
         lte(chaletAvailabilityTable.dateStr, endDate),
@@ -2760,11 +2768,16 @@ router.delete("/availability/range", async (req, res) => {
 });
 
 router.delete("/availability/:id", async (req, res) => {
-  const ownerId = req.user!.id;
   const id = Number(req.params.id);
-  await db
-    .delete(chaletAvailabilityTable)
-    .where(and(eq(chaletAvailabilityTable.id, id), eq(chaletAvailabilityTable.ownerId, ownerId)));
+  const [row] = Number.isSafeInteger(id) && id > 0 && id <= 2147483647
+    ? await db.select({ chaletId: chaletAvailabilityTable.chaletId }).from(chaletAvailabilityTable)
+      .where(eq(chaletAvailabilityTable.id, id)).limit(1)
+    : [];
+  // Another owner's entry looks the same as a missing one.
+  if (!row || await chaletOwnership(row.chaletId, await getOwnerIds(req)) !== "owned") {
+    return res.status(404).json({ error: "السجل غير موجود" });
+  }
+  await db.delete(chaletAvailabilityTable).where(eq(chaletAvailabilityTable.id, id));
   return res.json({ ok: true });
 });
 
@@ -2782,12 +2795,7 @@ router.post("/availability/bulk", async (req, res) => {
 
   const { chaletId, startDate, endDate, notes } = body.data;
 
-  // Verify ownership
-  const chalet = await db.select({ submissionId: chaletsTable.submissionId })
-    .from(chaletsTable)
-    .where(eq(chaletsTable.id, chaletId))
-    .limit(1);
-  if (!chalet.length) return res.status(404).json({ error: "الشاليه غير موجود" });
+  if (!await requireOwnChalet(req, res, chaletId)) return;
 
   // Build list of YYYY-MM-DD strings in the range
   const dates: string[] = [];
@@ -2807,7 +2815,7 @@ router.post("/availability/bulk", async (req, res) => {
   for (const dateStr of dates) {
     const [existing] = await db.select({ id: chaletAvailabilityTable.id })
       .from(chaletAvailabilityTable)
-      .where(and(eq(chaletAvailabilityTable.chaletId, chaletId), eq(chaletAvailabilityTable.dateStr, dateStr), eq(chaletAvailabilityTable.ownerId, ownerId)));
+      .where(and(eq(chaletAvailabilityTable.chaletId, chaletId), eq(chaletAvailabilityTable.dateStr, dateStr)));
 
     if (existing) {
       await db.update(chaletAvailabilityTable)

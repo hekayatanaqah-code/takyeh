@@ -89,6 +89,13 @@ test("another owner's property cannot be named even with the right permission", 
   const call = await staff("avail", { availabilityControl: true, chaletManagement: true });
   const block = { chaletId: other.chalet, dateStr: "2030-02-01", periodFullDay: true };
   assert.equal((await call("/owner/availability", "POST", block)).status, 403);
+  const range = { chaletId: other.chalet, startDate: "2030-02-01", endDate: "2030-02-02" };
+  assert.equal((await call("/owner/availability/bulk", "POST", range)).status, 403);
+  assert.equal((await call("/owner/availability/range", "DELETE", range)).status, 403);
+  assert.equal((await call(`/owner/availability?chaletId=${other.chalet}`)).status, 403);
+  const [row] = await query(`INSERT INTO chalet_availability(chalet_id,owner_id,date_str,period_full_day)
+    VALUES($1,$2,'2030-02-03',true) RETURNING id`, [other.chalet, other.id]);
+  assert.equal((await call(`/owner/availability/${row.id}`, "DELETE")).status, 404);
   assert.equal((await call(`/owner/chalets/${other.chalet}/pause`, "PATCH", { clear: true })).status, 403);
   assert.equal((await call(`/owner/submissions/${other.submission}`)).status, 403);
   assert.equal((await call(`/owner/submissions/${mine.submission}`)).status, 200);

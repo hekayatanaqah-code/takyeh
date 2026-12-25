@@ -1,9 +1,8 @@
 import type { NextFunction, Request, Response } from "express";
-import { and, eq, gt, inArray, or } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import {
   db,
   chaletSubmissionsTable,
-  chaletsTable,
   ownerAccountLinksTable,
   ownerBookingsTable,
   ownerStaffTable,
@@ -11,6 +10,7 @@ import {
 } from "@workspace/db";
 import { ownerVerificationForIdentity } from "./owner-verification";
 import { ownerFinanceSection } from "./finance-section";
+import { chaletOwnership } from "./chalet-ownership";
 import { staffRouteAccess } from "./staff-access-rules";
 
 /** The live employee behind the staff_sid cookie, bound to exactly one owner. */
@@ -42,10 +42,8 @@ async function namesOnlyOwnRecords(req: Request, ownerIds: string[]) {
   const fromPath = (pattern: RegExp) => pattern.exec(req.path)?.[1];
   const given = (...values: unknown[]) => values.filter(value => value !== undefined && value !== null && value !== "");
   const checks: Array<[unknown[], (id: number) => Promise<unknown[]>]> = [
-    [given(fromPath(/^\/chalets\/(\d+)/), body.chaletId, req.query.chaletId), id =>
-      db.select({ id: chaletsTable.id }).from(chaletsTable)
-        .leftJoin(chaletSubmissionsTable, eq(chaletSubmissionsTable.id, chaletsTable.submissionId))
-        .where(and(eq(chaletsTable.id, id), or(inArray(chaletSubmissionsTable.ownerId, ownerIds), inArray(chaletsTable.ownerId, ownerIds))))],
+    [given(fromPath(/^\/chalets\/(\d+)/), body.chaletId, req.query.chaletId), async id =>
+      await chaletOwnership(id, ownerIds) === "owned" ? [id] : []],
     [given(fromPath(/^\/(?:submissions|submission-addons)\/(\d+)/), body.submissionId, req.query.submissionId), id =>
       db.select({ id: chaletSubmissionsTable.id }).from(chaletSubmissionsTable)
         .where(and(eq(chaletSubmissionsTable.id, id), inArray(chaletSubmissionsTable.ownerId, ownerIds)))],
