@@ -8,6 +8,7 @@ import { Router } from "express";
 import { lockResource } from "@workspace/db/transaction-lock";
 import staffHoldingsRouter from "./staff-holdings";
 import quickSalesRouter from "./quick-sales";
+import { ownerFinanceSection } from "../lib/finance-section";
 import { propertyOffersRouter } from "./property-offers";
 import { quotePropertyPrice } from "../lib/property-offer-pricing";
 import { staffMobileSchema, staffNationalIdSchema } from "../lib/staff-contact-validation";
@@ -547,10 +548,15 @@ router.use(propertyOffersRouter(getOwnerIds));
 // A property-only plan retains booking and property tools, but not the financial
 // and staff-management modules. The trial deliberately enables every module.
 router.use(async (req, res, next) => {
-  if (!/^\/(reports|report-years|yearly-summary|yearly-summary-hijri|service-revenue-summary|transaction-history|expenses|expense-categories|staff|salaries|salary|financial-summary|future-cash-summary|refunds|cash-deposit)(\/|$)/.test(req.path)) return next();
+  const planGated = /^\/(reports|report-years|yearly-summary|yearly-summary-hijri|service-revenue-summary|transaction-history|expenses|expense-categories|staff|salaries|salary|financial-summary|future-cash-summary|refunds|cash-deposit)(\/|$)/.test(req.path);
+  // Salary logs belong to the section too; booking collection/deposit routes stay open.
+  if (!planGated && !/^\/salary-logs(\/|$)/.test(req.path)) return next();
   try {
+    const section = await ownerFinanceSection(req.user!.id);
+    if (!section.visible) return res.status(403).json({ error: "قسم الشؤون المالية والإدارية غير مفعّل لحسابك", financeSectionDisabled: true });
+    if (!planGated) return next();
     const access = await ownerPlanAccess(req.user!.id);
-    if (!access.active || access.scope !== "full") return res.status(403).json({ error: "هذا القسم متاح في الباقة المالية والإدارية", upgradeRequired: true });
+    if (!access.active || (!section.grantsAccess && access.scope !== "full")) return res.status(403).json({ error: "هذا القسم متاح في الباقة المالية والإدارية", upgradeRequired: true });
     next();
   } catch (error) {
     next(error);
@@ -3043,12 +3049,14 @@ router.get("/plan-limits", async (req, res) => {
   const ownerId = req.user!.id;
   const access = await ownerPlanAccess(ownerId);
   const billing = await getSubscriptionBillingReadiness(access.subscription.ownerId);
+  const financeSection = await ownerFinanceSection(ownerId);
   return res.json({
     plan: access.subscription.plan,
     active: access.active,
     canSubmitActivities: access.canSubmitActivities,
     freeAccess: access.freeAccess,
     scope: access.scope,
+    financeSection,
     chaletLimit: access.chaletLimit,
     serviceLimit: access.serviceLimit,
     baseChaletLimit: access.baseChaletLimit,

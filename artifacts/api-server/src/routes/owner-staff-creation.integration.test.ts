@@ -4,6 +4,7 @@ import { randomUUID, randomInt } from "node:crypto";
 import { after, before, it } from "node:test";
 import { eq, sql } from "drizzle-orm";
 import app from "../app";
+import { changeOwnerFinanceSection } from "../lib/finance-section";
 import { createSession } from "../lib/auth";
 import { db, pool, ownerStaffTable, ownerSubscriptionsTable, sessionsTable } from "@workspace/db";
 
@@ -22,6 +23,8 @@ before(async () => {
       ${`${ownerId}@example.invalid`}, '', 'approved', true, true, now()) RETURNING id`);
   applicationId = application.rows[0].id;
   await db.execute(sql`INSERT INTO owner_account_links (user_id, owner_application_id) VALUES (${ownerId}, ${applicationId})`);
+  // Staff management sits in the financial section, which is hidden for new owners.
+  await changeOwnerFinanceSection(ownerId, "approve");
   await db.insert(ownerSubscriptionsTable).values({
     ownerId, plan: "monthly", status: "active", expiresAt: new Date(Date.now() + 86400000),
   });
@@ -42,6 +45,7 @@ after(async () => {
       (SELECT CAST(id AS TEXT) FROM owner_staff WHERE owner_id = ${ownerId})`);
   await db.delete(ownerStaffTable).where(eq(ownerStaffTable.ownerId, ownerId));
   await db.delete(ownerSubscriptionsTable).where(eq(ownerSubscriptionsTable.ownerId, ownerId));
+  await db.execute(sql`DELETE FROM site_settings WHERE key IN (${`owner_finance_section:${ownerId}`}, ${`owner_finance_section:owner_${applicationId}`})`);
   await db.execute(sql`DELETE FROM owner_account_links WHERE user_id = ${ownerId}`);
   if (applicationId) await db.execute(sql`DELETE FROM owner_applications WHERE id = ${applicationId}`);
   if (sessionId) await db.delete(sessionsTable).where(eq(sessionsTable.sid, sessionId));

@@ -54,6 +54,7 @@ export default function VerifyPhone() {
   const [canResend, setCanResend] = useState(false);
   const [maskedPhone, setMaskedPhone] = useState("");
   const [otpSent, setOtpSent]     = useState(false);
+  const [previewCode, setPreviewCode] = useState<string | null>(null);
   const [changePhoneOpen, setChangePhoneOpen] = useState(false);
   const [newPhone, setNewPhone] = useState(() => normalizeLocalPhoneInput(phone));
   const [changingPhone, setChangingPhone] = useState(false);
@@ -74,6 +75,7 @@ export default function VerifyPhone() {
   }, []);
 
   async function sendOtp() {
+    setPreviewCode(null);
     try {
       const r = await fetch(`${BASE}/api/send-phone-otp`, {
         method: "POST",
@@ -87,6 +89,7 @@ export default function VerifyPhone() {
         return;
       }
       if (data.maskedPhone) setMaskedPhone(data.maskedPhone);
+      setPreviewCode(typeof data.previewCode === "string" ? data.previewCode : null);
       if (data.alreadyVerified) {
         window.location.href = `${BASE}/onboarding/type?${onboardingQuery}`;
         return;
@@ -189,6 +192,7 @@ export default function VerifyPhone() {
     if (!canResend || resending) return;
     setResending(true);
     setError(null);
+    setPreviewCode(null);
     try {
       const r = await fetch(`${BASE}/api/resend-phone-otp`, {
         method: "POST",
@@ -201,6 +205,7 @@ export default function VerifyPhone() {
         return;
       }
       if (data.maskedPhone) setMaskedPhone(data.maskedPhone);
+      setPreviewCode(typeof data.previewCode === "string" ? data.previewCode : null);
       setOtpSent(true);
       setCountdown(RESEND_SECONDS);
       setCanResend(false);
@@ -247,6 +252,7 @@ export default function VerifyPhone() {
       }
 
       setCurrentPhone(normalizedPhone);
+      setPreviewCode(typeof data.previewCode === "string" ? data.previewCode : null);
       setNewPhone(subscriberPhone);
       const params = new URLSearchParams(window.location.search);
       params.set("phone", normalizedPhone);
@@ -439,8 +445,15 @@ export default function VerifyPhone() {
             <MessageCircle className="w-7 h-7 text-[#8C6246]" />
           </div>
           <h2 className="text-xl font-bold text-[#2D2D2D] mb-1">تفعيل الجوال عبر الواتساب</h2>
+          {previewCode && (
+            <div role="status" className="my-3 rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-950">
+              <strong>وضع المعاينة فقط — لم تُرسل رسالة واتساب</strong>
+              <p>أدخل رمز الاختبار: <b dir="ltr" className="text-lg tracking-widest">{previewCode}</b></p>
+              <p>صالح لعشر دقائق ولمرة واحدة. الموقع الرسمي يستخدم التحقق الفعلي.</p>
+            </div>
+          )}
           <p className="text-sm text-[#656565] font-semibold mb-1">
-            {otpSent
+            {previewCode ? "أدخل رمز المعاينة الظاهر أعلاه لإكمال التفعيل" : otpSent
               ? `تم إرسال رمز مكوّن من ٤ أرقام إلى الواتساب على`
               : error ? "تعذّر إرسال رمز التحقق، يمكنك إعادة المحاولة" : "جاري إرسال رمز التحقق…"}
           </p>

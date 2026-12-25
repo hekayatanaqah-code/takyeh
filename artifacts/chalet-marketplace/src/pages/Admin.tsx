@@ -1,3 +1,4 @@
+import { OwnerFinanceSectionControl, type AdminFinanceSection } from "@/components/admin/OwnerFinanceSectionControl";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { ServiceCityRequestsTab } from "@/pages/admin/ServiceCityRequestsTab";
 import { AdminProfile } from "@/components/admin/AdminProfile";
@@ -247,6 +248,7 @@ interface Owner {
     reason: string;
     createdAt: string;
   } | null;
+  financeSection?: AdminFinanceSection;
   accountDiscount?: {
     active: boolean;
     kind: "percent" | "fixed";
@@ -2566,6 +2568,9 @@ function OwnersTab({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) {
 
                 <TableCell>
                   <div className="flex flex-wrap items-center justify-end gap-1">
+                    {owner.financeSection && <OwnerFinanceSectionControl ownerId={owner.ownerId} ownerName={owner.ownerName}
+                      section={owner.financeSection} canManage={isSuperAdmin}
+                      onChanged={() => void qc.invalidateQueries({ queryKey: ["admin", "owners"] })} />}
                     {owner.accountId != null && <PartnerAccountActions partner={{ id: owner.accountId, kind: "owner", name: owner.ownerName, phone: owner.whatsappNumber || "", email: owner.email || "" }} />}
                     {isSuperAdmin && (
                       <>

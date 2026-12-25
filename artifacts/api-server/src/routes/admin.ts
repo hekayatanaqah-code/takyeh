@@ -79,6 +79,7 @@ import { GetSuperAdminProfileResponse, UpdateSuperAdminProfileBody, UpdateSuperA
 import { createRecoveryRateLimiter, normalizeRecoveryEmail } from "../lib/passwordRecovery";
 import type { Request, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
+import { changeOwnerFinanceSection, financeSectionsForOwners, ownerFinanceSection, FinanceTrialUsedError, FINANCE_SECTION_KEY_PREFIX } from "../lib/finance-section";
 import crypto from "crypto";
 import { extractCoordsFromMapsUrl } from "../lib/extractMapCoords";
 import { logger } from "../lib/logger";
@@ -393,7 +394,7 @@ function adminAuditOwnerId(req: Request): string | null {
   if (segments[0] !== "owners") return null;
   const permanentDeletion = req.method === "DELETE" && segments.length === 2;
   const ownerAction = segments.length === 3 &&
-    ["free-access", "discount", "subscription-grant", "soft-delete"].includes(segments[2]);
+    ["free-access", "discount", "subscription-grant", "soft-delete", "finance-section"].includes(segments[2]);
   if (!permanentDeletion && !ownerAction) return null;
   const ownerId = segments[1];
   return ownerId && /^[A-Za-z0-9_:-]{1,200}$/.test(ownerId) ? ownerId : null;
@@ -476,6 +477,7 @@ async function getAdminAuditSnapshot(
     const ownerId = adminAuditOwnerId(req);
     if (!ownerId) return null;
     const ownerKeys = await subscriptionOwnerKeys(ownerId);
+    if (segments[2] === "finance-section") return { ...await ownerFinanceSection(ownerId) };
     if (segments[2] === "free-access") {
       const rows = await db.select({
         id: ownerFreeAccessGrantsTable.id,
@@ -1482,6 +1484,12 @@ router.get("/owners", async (_req, res) => {
     );
   }
 
+  const financeSections = async (ownerIds: string[]) => {
+    const groups = new Map<string, string[]>(ownerIds.map(ownerId => [ownerId, [ownerId]]));
+    for (const [alias, canonical] of ownerAliases) if (alias !== canonical) groups.get(canonical)?.push(alias);
+    return financeSectionsForOwners(groups);
+  };
+
   type OwnerAsset = {
     name: string;
     category: string;
@@ -1639,7 +1647,8 @@ router.get("/owners", async (_req, res) => {
     };
   }).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 
-  return res.json(result);
+  const sections = await financeSections(result.map(row => row.ownerId));
+  return res.json(result.map(row => ({ ...row, financeSection: sections.get(row.ownerId) })));
 });
 
 async function permanentlyDeleteOwner(req: Request, res: Response) {
@@ -2259,7 +2268,7 @@ router.get("/settings", requirePlatformSettingsAdmin, async (_req, res) => {
   const rows = await db.select().from(siteSettingsTable);
   const map: Record<string, string> = {};
   for (const row of rows) {
-    if (row.key.startsWith(REMINDER_PREVIEW_PREFIX)) continue;
+    if (row.key.startsWith(REMINDER_PREVIEW_PREFIX) || row.key.startsWith(FINANCE_SECTION_KEY_PREFIX)) continue;
     map[row.key] = row.value;
   }
   return res.json({ ...map, ...effectiveSubmissionTemplates(map) });
@@ -2489,6 +2498,9 @@ router.delete("/service-submissions/:id", requireChaletApprovalsAdmin, async (re
 router.patch("/settings", requirePlatformSettingsAdmin, async (req, res) => {
   const body = z.record(z.string(), z.string()).safeParse(req.body);
   if (!body.success) return res.status(400).json({ error: "بيانات غير صحيحة" });
+  if (Object.keys(body.data).some(key => key.startsWith(FINANCE_SECTION_KEY_PREFIX))) {
+    return res.status(400).json({ error: "يُدار القسم المالي للملاك من جدول إدارة الملاك فقط" });
+  }
   if (submissionTemplateKeys.some(key => key in body.data && !validSubmissionTemplateName(body.data[key]))) {
     return res.status(400).json({ error: "اسم قالب تقنيات يجب أن يحتوي على حروف إنجليزية صغيرة أو أرقام أو شرطة سفلية فقط، بحد أقصى ٥١٢ حرفاً وبدون مسافات. اتركه فارغاً لتعطيل الإشعار." });
   }
@@ -3608,6 +3620,37 @@ const ManualGrantBody = z.object({
       path: ["days"],
       message: "حدد مدة التمديد أو تاريخ انتهاء صريح",
     });
+  }
+});
+
+/* ── Per-owner "financial & administrative" section switch (properties and services) ── */
+router.post("/owners/:ownerId/finance-section", requireSuperAdmin, async (req, res): Promise<void> => {
+  const ownerId = z.string().trim().min(1).max(160).regex(/^[A-Za-z0-9_:-]+$/).safeParse(req.params.ownerId);
+  const body = z.object({ action: z.enum(["enable", "disable", "approve"]) }).strict().safeParse(req.body);
+  if (!ownerId.success || !body.success) {
+    res.status(400).json({ error: "تحقّق من حساب المالك والإجراء المطلوب" });
+    return;
+  }
+  const known = await db.execute<{ owner_id: string }>(sql`
+    SELECT owner_id FROM (
+      SELECT ${sqlOwnerId(sql`id`)} AS owner_id FROM owner_applications WHERE deleted_at IS NULL
+      UNION SELECT user_id AS owner_id FROM owner_account_links
+      UNION SELECT owner_id FROM chalet_submissions
+      UNION SELECT owner_id FROM service_provider_submissions
+    ) AS known_owners WHERE owner_id = ${ownerId.data} LIMIT 1
+  `);
+  if (known.rows.length === 0) {
+    res.status(404).json({ error: "لم يتم العثور على حساب المالك" });
+    return;
+  }
+  try {
+    res.json({ ok: true, financeSection: await changeOwnerFinanceSection(ownerId.data, body.data.action) });
+  } catch (error) {
+    if (error instanceof FinanceTrialUsedError) {
+      res.status(409).json({ error: "استُخدمت التجربة المجانية وانتهت لهذا المالك. استخدم «اعتماد» لتفعيل القسم." });
+      return;
+    }
+    throw error;
   }
 });
 

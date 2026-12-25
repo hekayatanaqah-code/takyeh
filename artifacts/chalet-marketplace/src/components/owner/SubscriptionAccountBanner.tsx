@@ -46,6 +46,7 @@ export type OwnerPlanLimits = {
   plan: string;
   active?: boolean;
   scope?: "full" | "property";
+  financeSection?: { visible: boolean; grantsAccess: boolean } | null;
   chaletLimit: number;
   chaletCount: number;
   serviceLimit: number;

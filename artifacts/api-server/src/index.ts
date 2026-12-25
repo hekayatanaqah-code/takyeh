@@ -10,6 +10,7 @@ import { runSubscriptionPaymentReconciliationJob } from "./lib/subscription-paym
 import { db, pool } from "@workspace/db";
 import { ownerBookingsTable, ownerNotificationsTable, ownerSubscriptionsTable } from "@workspace/db/schema";
 import { eq, and, isNull, like } from "drizzle-orm";
+import { financeSectionDefaultOffSince } from "./lib/finance-section";
 import { serverPort } from "./lib/server-port";
 import { createServer, type Server } from "node:http";
 
@@ -98,6 +99,12 @@ async function initialize() {
     } catch (e) {
       logger.error({ err: e }, "Failed to seed catalog");
     }
+  }
+  // Fix the "new owner" boundary at first start, even where startup seeding is disabled.
+  try {
+    await financeSectionDefaultOffSince();
+  } catch (e) {
+    logger.error({ err: e }, "Failed to record the financial section start date");
   }
   if (stopping) return;
 

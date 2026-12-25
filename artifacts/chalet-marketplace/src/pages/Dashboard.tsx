@@ -94,6 +94,7 @@ export default function Dashboard() {
   const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [activityChoiceOpen, setActivityChoiceOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [showHeaderAddon, setShowHeaderAddon] = useState<"chalet" | "service" | null>(null);
   const [serviceFinanceMode, setServiceFinanceMode] = useState<"separate" | "consolidated">(() => (localStorage.getItem("svc_finance_mode") as any) ?? "separate");
   const [clientListMode, setClientListMode] = useState<"unified" | "separate">(() => (localStorage.getItem("svc_client_mode") as any) ?? "unified");
@@ -323,6 +324,8 @@ export default function Dashboard() {
   const hasOperationalActivity = hasOperationalProperty
     || (canSeeServices && !providersLoading && !providersError && myApprovedProviders.length > 0);
   const canAccessFinancialAdmin = actAsStaff || (hasOperationalActivity && financialManagementAllowed(planLimits));
+  // Hidden entirely (no upgrade lock) while the platform has the section switched off.
+  const financeSectionVisible = !!planLimits && planLimits.financeSection?.visible !== false;
   const scopedOwnerChalets = ownerChalets.filter((chalet: any) =>
     (actAsStaff || submissions?.some((submission: any) => submission.id === chalet.submissionId && submission.status === "approved"))
     && (selectedFinanceUnit.type !== "chalet" || chalet.id === selectedFinanceUnit.id));
@@ -482,9 +485,11 @@ export default function Dashboard() {
   }, [activeDashMode, myApprovedProviders, selectedServiceId, requestedServiceRaw, actAsStaff, isImpersonating]);
 
   useEffect(() => {
-    if (planLimits?.scope !== "property" || dashMode !== "admin-finance") return;
+    if (dashMode !== "admin-finance" || !planLimits) return;
+    if (planLimits.financeSection?.visible !== false
+      && (planLimits.financeSection?.grantsAccess || planLimits.scope !== "property")) return;
     setDashMode(businessType === "service" ? "services" : "chalets");
-  }, [planLimits?.scope, dashMode, businessType]);
+  }, [planLimits?.scope, planLimits?.financeSection?.visible, planLimits?.financeSection?.grantsAccess, dashMode, businessType]);
 
   useEffect(() => {
     if (providersLoading || providersError) return;
@@ -905,11 +910,27 @@ export default function Dashboard() {
               canSeeChalets={!showOwnerEmptyState && canSeeChalets}
               canSeeServices={!showOwnerEmptyState && canSeeServices}
               canAccessFinance={!showOwnerEmptyState && canAccessFinancialAdmin}
-              showFinance={!showOwnerEmptyState && hasOperationalActivity}
+              showFinance={!showOwnerEmptyState && hasOperationalActivity && financeSectionVisible}
               onFinanceLocked={() => setFinanceUpgradeOpen(true)}
               unreadCount={unreadNotifCount + unreadSupportCount}
               onSelect={switchOwnerDashboard}
           />}
+          {/* Booking notifications stay reachable while the financial section is hidden. */}
+          {!actAsStaff && !showOwnerEmptyState && hasOperationalActivity && planLimits && !financeSectionVisible && (
+            <Button type="button" variant="outline" className="mt-3 gap-2 rounded-xl" onClick={() => setNotificationsOpen(true)} data-testid="button-owner-notifications">
+              <Bell className="h-4 w-4" />الإشعارات
+              {unreadNotifCount > 0 && <span className="rounded-full bg-destructive px-2 text-xs text-destructive-foreground">{toAr(unreadNotifCount)}</span>}
+            </Button>
+          )}
+          <Dialog open={notificationsOpen} onOpenChange={setNotificationsOpen}>
+            <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto" dir="rtl">
+              <DialogHeader>
+                <DialogTitle>الإشعارات</DialogTitle>
+                <DialogDescription>إشعارات الحجوزات والطلبات</DialogDescription>
+              </DialogHeader>
+              <AdminFinanceCtx.Provider value={{ unit: selectedFinanceUnit }}><NotificationsTab /></AdminFinanceCtx.Provider>
+            </DialogContent>
+          </Dialog>
         </div>
       )}
       {!showOwnerEmptyState && !actAsStaff && !freeAccess && subscription && isSubscriptionExpiryWarning(subscription)
@@ -1180,7 +1201,7 @@ export default function Dashboard() {
               </button>
             )}
             {/* Admin Finance mode — always visible */}
-            {hasOperationalActivity && (
+            {hasOperationalActivity && financeSectionVisible && (
               <button
                 onClick={() => switchOwnerDashboard("admin-finance")}
                 className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${

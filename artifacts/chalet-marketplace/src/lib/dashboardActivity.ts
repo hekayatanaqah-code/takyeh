@@ -8,11 +8,14 @@ export function activityKey(activity: DashboardActivity) {
 }
 
 export function financialManagementAllowed(
-  access: { active?: boolean; scope?: "full" | "property"; freeAccess?: { active: boolean } | null } | null | undefined,
+  access: { active?: boolean; scope?: "full" | "property"; freeAccess?: { active: boolean } | null;
+    financeSection?: { visible: boolean; grantsAccess: boolean } | null } | null | undefined,
   privilegedStaff = false,
 ) {
-  return privilegedStaff || !!access?.freeAccess?.active
-    || (access?.active === true && access.scope === "full");
+  if (privilegedStaff) return true;
+  if (access?.financeSection && !access.financeSection.visible) return false;
+  return !!access?.freeAccess?.active
+    || (access?.active === true && (access.scope === "full" || !!access.financeSection?.grantsAccess));
 }
 
 export function notificationInActivity(
