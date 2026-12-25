@@ -1,17 +1,20 @@
+import type { ReactNode } from "react";
 import { Building2, Layers, Star } from "lucide-react";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { activityKey, type DashboardActivity } from "@/lib/dashboardActivity";
 
-export function DashboardActivitySelector({ value, properties, services, onChange }: {
+export function DashboardActivitySelector({ value, properties, services, onChange, actions }: {
   value: DashboardActivity;
   properties: { id: number; submissionId?: number | null; nameAr?: string | null }[];
   services: { id: number; businessName?: string | null }[];
   onChange: (activity: DashboardActivity) => void;
+  /** Quick actions shown on the same row. */
+  actions?: ReactNode;
 }) {
   const activityCount = properties.length + services.length;
   const singleProperty = activityCount === 1 ? properties[0] : undefined;
   const singleService = activityCount === 1 ? services[0] : undefined;
-  if (activityCount === 0) return null;
+  if (activityCount === 0 && !actions) return null;
 
   function select(key: string) {
     if (key === "all") return onChange({ type: "all" });
@@ -20,7 +23,8 @@ export function DashboardActivitySelector({ value, properties, services, onChang
     const service = services.find(s => `service-${s.id}` === key);
     if (service) onChange({ type: "service", id: service.id, name: service.businessName || "خدمة" });
   }
-  return <div dir="rtl" className="mt-5 flex flex-col gap-2 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+  return <div dir="rtl" className="mt-3 flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 md:flex-row md:items-center md:justify-between">
+    {activityCount > 0 && <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
     <span id="dashboard-activity-label" className="flex items-center gap-2 text-sm font-bold">
       <Layers className="h-4 w-4 text-primary" />العقار/النشاط الحالي
     </span>
@@ -62,5 +66,7 @@ export function DashboardActivitySelector({ value, properties, services, onChang
         </>}
       </SelectContent>
     </Select>}
+    </div>}
+    {actions && <div className="flex min-w-0 flex-wrap items-center gap-2 md:ms-auto">{actions}</div>}
   </div>;
 }

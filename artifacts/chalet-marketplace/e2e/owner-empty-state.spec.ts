@@ -4,7 +4,7 @@ import { test, inventorySources, type BusinessType } from "./fixtures/empty-owne
 async function expectNoManagement(page: Page) {
   await expect(page.getByTestId("owner-primary-navigation")).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: /تبويبات إدارة/ })).toHaveCount(0);
-  for (const label of ["إدارة عقاراتي", "إدارة خدماتي", "الشؤون الإدارية والمالية"]) {
+  for (const label of ["إدارة عقاراتي", "إدارة خدماتي", "الشؤون المالية والإدارية"]) {
     await expect(page.getByRole("button", { name: label, exact: true })).toHaveCount(0);
   }
 }
@@ -199,5 +199,19 @@ for (const role of ["staff", "preview"] as const) {
       await expect(page.getByRole("button", { name: "التقويم والحجوزات", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "الإيرادات", exact: true })).toHaveCount(0);
     }
+  });
+}
+
+for (const businessType of ["chalet", "both"] satisfies BusinessType[]) {
+  test(`${businessType} owner with the financial section hidden gets one compact row`, async ({ page, owner }) => {
+    owner.businessType = businessType;
+    owner.financeSection = { visible: false, grantsAccess: false };
+    owner.propertySubmissions = [{ id: 8102, status: "approved", nameAr: "عقار اختباري" }];
+    owner.properties = [{ id: 9202, submissionId: 8102, nameAr: "عقار اختباري", isActive: true }];
+    await page.goto("/dashboard");
+    await expect(page.getByTestId("button-owner-notifications")).toBeVisible();
+    await expect(page.getByTestId("owner-nav-admin-finance")).toHaveCount(0);
+    await expect(page.getByTestId("owner-primary-navigation")).toHaveCount(businessType === "both" ? 1 : 0);
+    expect(owner.writes).toEqual([]);
   });
 }

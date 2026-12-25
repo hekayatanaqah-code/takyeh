@@ -67,6 +67,7 @@ export class EmptyOwner {
   propertySubmissions: Record<string, unknown>[] = [];
   properties: Record<string, unknown>[] = [];
   providers: Record<string, unknown>[] = [];
+  financeSection?: { visible: boolean; grantsAccess: boolean };
   private releaseGate!: () => void;
   private gate = new Promise<void>(resolve => { this.releaseGate = resolve; });
   private uploadCount = 0;
@@ -119,7 +120,7 @@ export class EmptyOwner {
       "/api/providers/my/approved": this.providers,
       "/api/owner/plan-limits": {
         plan: "professional", active: true, chaletLimit: 5, chaletCount: this.propertySubmissions.length,
-        serviceLimit: 5, serviceCount: this.serviceSubmissions.length, scope: "full",
+        serviceLimit: 5, serviceCount: this.serviceSubmissions.length, scope: "full", financeSection: this.financeSection,
       },
       "/api/owner/subscription": null,
       "/api/owner/subscription/addons": [],

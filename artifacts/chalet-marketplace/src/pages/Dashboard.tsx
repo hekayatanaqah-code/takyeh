@@ -902,13 +902,8 @@ export default function Dashboard() {
             onLogout={logout}
             requestsOpen={showOwnerEmptyState ? ownerView === "requests" : activeDashMode === "services" ? serviceView === "submissions" || myApprovedProviders.length === 0 : ownerView === "requests" && activeDashMode === "chalets"}
           />
-          {!showOwnerEmptyState && hasOperationalActivity && <DashboardActivitySelector
-            value={selectedFinanceUnit}
-            properties={ownerChalets.filter((chalet: any) => submissions?.some((submission: any) => submission.id === chalet.submissionId && submission.status === "approved"))}
-            services={myApprovedProviders}
-            onChange={changeDashboardActivity}
-          />}
-          {<OwnerDashboardNavigation
+          {(() => {
+            const sectionsNavigation = <OwnerDashboardNavigation
               mode={activeDashMode}
               requestsOpen={activeDashMode === "services" ? serviceView === "submissions" || myApprovedProviders.length === 0 : ownerView === "requests" && activeDashMode === "chalets"}
               canSeeChalets={!showOwnerEmptyState && canSeeChalets}
@@ -918,14 +913,27 @@ export default function Dashboard() {
               onFinanceLocked={() => setFinanceUpgradeOpen(true)}
               unreadCount={unreadNotifCount + unreadSupportCount}
               onSelect={switchOwnerDashboard}
-          />}
-          {/* Booking notifications stay reachable while the financial section is hidden. */}
-          {!actAsStaff && !showOwnerEmptyState && hasOperationalActivity && planLimits && !financeSectionVisible && (
-            <Button type="button" variant="outline" className="mt-3 gap-2 rounded-xl" onClick={() => setNotificationsOpen(true)} data-testid="button-owner-notifications">
-              <Bell className="h-4 w-4" />الإشعارات
-              {unreadNotifCount > 0 && <span className="rounded-full bg-destructive px-2 text-xs text-destructive-foreground">{toAr(unreadNotifCount)}</span>}
-            </Button>
-          )}
+            />;
+            const showActivityRow = !showOwnerEmptyState && hasOperationalActivity;
+            // With the financial section on, the switch sits on top; otherwise it shares the activity row.
+            const switchOnTop = !showActivityRow || financeSectionVisible;
+            return <>
+              {switchOnTop && <div className="mt-3 empty:hidden">{sectionsNavigation}</div>}
+              {showActivityRow && <DashboardActivitySelector
+                value={selectedFinanceUnit}
+                properties={ownerChalets.filter((chalet: any) => submissions?.some((submission: any) => submission.id === chalet.submissionId && submission.status === "approved"))}
+                services={myApprovedProviders}
+                onChange={changeDashboardActivity}
+                actions={<>
+                  {!switchOnTop && sectionsNavigation}
+                  {planLimits && <Button type="button" variant="outline" className="min-h-11 gap-2 rounded-xl text-base font-semibold" onClick={() => setNotificationsOpen(true)} data-testid="button-owner-notifications">
+                    <Bell className="h-5 w-5" />الإشعارات
+                    {unreadNotifCount > 0 && <span className="rounded-full bg-destructive px-2 text-sm text-destructive-foreground" aria-label="إشعارات غير مقروءة">{toAr(unreadNotifCount)}</span>}
+                  </Button>}
+                </>}
+              />}
+            </>;
+          })()}
           <Dialog open={notificationsOpen} onOpenChange={setNotificationsOpen}>
             <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto" dir="rtl">
               <DialogHeader>
@@ -1455,7 +1463,7 @@ export default function Dashboard() {
             <motion.div key="admin-finance-mode" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
               {/* Section header */}
               <div className="flex items-start justify-between gap-4 flex-wrap">
-                <div>
+                <div className={!actAsStaff && !isImpersonating ? "sr-only" : undefined}>
                   <h2 className="text-xl font-extrabold text-foreground flex items-center gap-2">
                     <Briefcase className="w-5 h-5 text-slate-600 dark:text-slate-400" />
                     الشؤون المالية والإدارية
@@ -1474,7 +1482,7 @@ export default function Dashboard() {
 
               {/* Tab bar */}
               <SectionGuideButton sectionKey="adminFinance" />
-              <OwnerSubnav highContrast label="تبويبات الشؤون الإدارية والمالية" className="gap-x-1 gap-y-1 px-1 pt-1"
+              <OwnerSubnav highContrast label="تبويبات الشؤون الإدارية والمالية" 
                 actions={<SectionGuideToolbar sectionKey={FINANCE_TAB_GUIDE_KEYS[adminFinanceTab]}
                   activity={resolveGuideActivity({
                     financeType: (["revenue", "expenses", "reports", "history"] as string[]).includes(adminFinanceTab)
@@ -1600,7 +1608,7 @@ export default function Dashboard() {
         )}
 
         {/* Tabs */}
-        {tabs.length > 0 && !propertyRequestsOpen && <OwnerSubnav highContrast label="تبويبات إدارة العقارات" className="gap-x-1 gap-y-1 px-1"
+        {tabs.length > 0 && !propertyRequestsOpen && <OwnerSubnav highContrast label="تبويبات إدارة العقارات" 
           actions={<SectionGuideToolbar sectionKey={PROPERTY_TAB_GUIDE_KEYS[visiblePropertyTab]}
             activity={!["offers", "chalets", "services"].includes(visiblePropertyTab) && selectedFinanceUnit.type === "all" && isCrossOwner ? "both" : "property"}
             overviewKey={visiblePropertyTab === "chalets" ? "dashboard" : undefined} overviewLabel="شرح لوحة التحكم" />}>
@@ -1624,7 +1632,7 @@ export default function Dashboard() {
         {/* Tab Content */}
         {visiblePropertyTab === "chalets" && (
           <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="text-xl font-bold">{propertyRequestsOpen ? "متابعة الطلبات" : "إدارة عقاراتي"}</h2>
+            <h2 className={!actAsStaff && !isImpersonating && !propertyRequestsOpen && tabs.length > 0 ? "sr-only" : "text-xl font-bold"}>{propertyRequestsOpen ? "متابعة الطلبات" : "إدارة عقاراتي"}</h2>
             {(tabs.length === 0 || propertyRequestsOpen) && <SectionGuideToolbar sectionKey="chalets" activity="property"
               overviewKey="dashboard" overviewLabel="شرح لوحة التحكم" />}
           </div>
