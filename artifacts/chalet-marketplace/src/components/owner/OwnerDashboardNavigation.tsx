@@ -27,7 +27,7 @@ export default function OwnerDashboardNavigation(p: Props) {
   return (
     <nav
       aria-label="الأقسام التشغيلية للمالك"
-      className="flex w-full min-w-0 flex-col gap-1 rounded-2xl border border-border bg-muted/50 p-1 sm:w-fit sm:max-w-full sm:flex-row"
+      className="grid w-full min-w-0 grid-flow-col auto-cols-fr gap-1 rounded-2xl border border-border bg-muted/50 p-1 sm:flex sm:w-fit sm:max-w-full"
       data-testid="owner-primary-navigation"
     >
       {items.map(item => {
@@ -38,7 +38,7 @@ export default function OwnerDashboardNavigation(p: Props) {
             type="button"
             variant={active ? "default" : "ghost"}
             aria-pressed={active}
-            className="h-auto min-h-11 min-w-0 gap-2 whitespace-normal rounded-xl px-5 py-2 text-base font-bold [&_svg]:size-5"
+            className="h-auto min-h-11 min-w-0 gap-2 whitespace-normal rounded-xl px-5 py-2 text-base font-bold [&_svg]:size-5 max-sm:gap-1.5 max-sm:px-1.5 max-sm:text-sm max-sm:[&_svg]:size-4"
             onClick={() => item.mode === "admin-finance" && !p.canAccessFinance ? p.onFinanceLocked?.() : p.onSelect(item.mode)}
             data-testid={`owner-nav-${item.mode}`}
           >

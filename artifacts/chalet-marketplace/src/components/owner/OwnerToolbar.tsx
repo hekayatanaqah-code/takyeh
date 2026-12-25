@@ -70,7 +70,7 @@ export default function OwnerToolbar(p: OwnerToolbarProps) {
           </Button>
         </div>
         <div
-          className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+          className="mt-3 grid min-w-0 grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6"
           data-testid="owner-toolbar-actions"
         >
           <Actions p={p} canAny={canAny} onAdd={() => setOpen(true)} />
@@ -126,7 +126,7 @@ function Actions({
   canAny: boolean;
   onAdd: () => void;
 }) {
-  const actionClassName = "min-h-12 h-auto min-w-0 gap-2 whitespace-normal rounded-xl px-3 py-3 text-base font-semibold [&_svg]:size-5 [&_svg]:shrink-0";
+  const actionClassName = "min-h-12 h-auto min-w-0 gap-2 whitespace-normal rounded-xl px-3 py-3 text-base font-semibold [&_svg]:size-5 [&_svg]:shrink-0 max-sm:min-h-11 max-sm:gap-1.5 max-sm:px-1.5 max-sm:py-2 max-sm:text-sm max-sm:[&_svg]:size-4";
   return (
     <>
       <Button
