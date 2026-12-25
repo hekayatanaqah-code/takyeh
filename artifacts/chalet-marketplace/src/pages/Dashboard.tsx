@@ -271,7 +271,7 @@ export default function Dashboard() {
       if (!r.ok) throw new Error("تعذّر التحقق من الاشتراك");
       return r.json();
     },
-    enabled: isAuthenticated || isImpersonating,
+    enabled: isAuthenticated || isStaff || isImpersonating,
   });
 
   const { data: subscription } = useQuery<DashboardSubscription | null>({
@@ -323,7 +323,10 @@ export default function Dashboard() {
   // Independent service dashboards retain their existing financial management.
   const hasOperationalActivity = hasOperationalProperty
     || (canSeeServices && !providersLoading && !providersError && myApprovedProviders.length > 0);
-  const canAccessFinancialAdmin = actAsStaff || (hasOperationalActivity && financialManagementAllowed(planLimits));
+  // Employees need the permission and the owner's section switch; their view is read only.
+  const canAccessFinancialAdmin = actAsStaff
+    ? permissions.financialAccess === true && !!planLimits?.financeSection && financialManagementAllowed(planLimits)
+    : hasOperationalActivity && financialManagementAllowed(planLimits);
   // Hidden entirely (no upgrade lock) while the platform has the section switched off.
   const financeSectionVisible = !!planLimits && planLimits.financeSection?.visible !== false;
   const scopedOwnerChalets = ownerChalets.filter((chalet: any) =>
@@ -541,7 +544,8 @@ export default function Dashboard() {
       if (!r.ok) return [];
       return r.json();
     },
-    enabled: isAuthenticated || isStaff || isImpersonating,
+    // Notifications belong to the owner; employees are refused by the server.
+    enabled: (isAuthenticated || isImpersonating) && !actAsStaff,
     refetchInterval: 15_000,
   });
   const unreadNotifCount = notifSummary.filter((n) => !n.isRead && notificationInActivity(n, selectedFinanceUnit)).length;
@@ -1414,7 +1418,13 @@ export default function Dashboard() {
         )}
 
         {/* ══ ADMIN FINANCE MODE ══════════════════════════════════════ */}
-        {activeDashMode === "admin-finance" && !actAsStaff && (() => {
+        {actAsStaff && canAccessFinancialAdmin && (
+          <div className="mb-5 flex flex-wrap gap-2" data-testid="staff-section-switch">
+            <Button type="button" variant={activeDashMode === "admin-finance" ? "outline" : "default"} onClick={() => setDashMode("chalets")}>إدارة العقارات</Button>
+            <Button type="button" variant={activeDashMode === "admin-finance" ? "default" : "outline"} onClick={() => setDashMode("admin-finance")} data-testid="staff-nav-finance">الشؤون المالية والإدارية (عرض)</Button>
+          </div>
+        )}
+        {activeDashMode === "admin-finance" && (() => {
           const financialActivities: NonNullable<FinancialSelection> = [
             ...ownerChalets.filter((property: any) => property.submissionId != null).map((property: any) => ({
               type: "chalet" as const, id: property.id, submissionId: property.submissionId, name: property.nameAr || "عقار",
@@ -1437,7 +1447,11 @@ export default function Dashboard() {
             { id: "support",       label: "مركز الدعم",            icon: <MessageSquare className="w-4 h-4" />, color: "text-primary" },
             { id: "history",       label: "سجل المعاملات المالية", icon: <ListChecks className="w-4 h-4" />,    color: "text-slate-600" },
           ] as const;
+          // The bank ledger needs service and quick-sale data that employees cannot read.
+          const visibleTabs = actAsStaff
+            ? afTabs.filter(tab => !["ledger", "staff", "notifications", "support"].includes(tab.id)) : afTabs;
           return (
+            <ImpersonationCtx.Provider value={actAsStaff ? { isReadOnly: true, onBlockedEdit: () => toast({ title: "للعرض فقط", description: "التعديل في هذا القسم لصاحب الحساب" }) } : { isReadOnly, onBlockedEdit }}>
             <motion.div key="admin-finance-mode" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
               {/* Section header */}
               <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -1469,7 +1483,7 @@ export default function Dashboard() {
                       || (myApprovedProviders.length > 0 && !ownerChalets.length) ? "service" : "property",
                   })}
                   overviewKey="adminFinance" overviewLabel="شرح الشؤون الإدارية والمالية" />}>
-                {afTabs.map(tab => (
+                {visibleTabs.map(tab => (
                   <button
                     key={tab.id}
                     onClick={() => setAdminFinanceTab(tab.id as any)}
@@ -1534,11 +1548,12 @@ export default function Dashboard() {
               </div>
               </AdminFinanceCtx.Provider>
             </motion.div>
+            </ImpersonationCtx.Provider>
           );
         })()}
 
         {/* ══ CHALETS MODE ═════════════════════════════════════════════ */}
-        {(actAsStaff || (activeDashMode === "chalets" && canSeeChalets)) && !ownerChaletsError && !submissionsError && (
+        {((actAsStaff && activeDashMode !== "admin-finance") || (!actAsStaff && activeDashMode === "chalets" && canSeeChalets)) && !ownerChaletsError && !submissionsError && (
           <>
 
         {/* Subscription / Account Settings — clickable banner */}
@@ -1622,6 +1637,7 @@ export default function Dashboard() {
             isLoading={submissionsLoading || authLoading || impersonationLoading}
             ownerChalets={ownerChalets}
             onRequestAddon={() => setShowHeaderAddon("chalet")}
+            canDelete={!actAsStaff}
           />
         )}
         {visiblePropertyTab === "seasons" && <div className="space-y-6">

@@ -9,6 +9,7 @@ import { lockResource } from "@workspace/db/transaction-lock";
 import staffHoldingsRouter from "./staff-holdings";
 import quickSalesRouter from "./quick-sales";
 import { ownerFinanceSection } from "../lib/finance-section";
+import { ownerStaffGate } from "../lib/staff-access";
 import { propertyOffersRouter } from "./property-offers";
 import { quotePropertyPrice } from "../lib/property-offer-pricing";
 import { staffMobileSchema, staffNationalIdSchema } from "../lib/staff-contact-validation";
@@ -104,6 +105,8 @@ const PLATFORM_ADMIN_IDS = new Set(
     .split(",").map(s => s.trim()).filter(Boolean)
 );
 function isPlatformAdmin(req: Request): boolean {
+  // An employee acting for an owner never inherits platform powers.
+  if ((req.user as any)?.isStaff) return false;
   return !!(req.user?.id && PLATFORM_ADMIN_IDS.has(String(req.user.id)));
 }
 
@@ -202,6 +205,9 @@ async function _verifyOtp(email: string, code: string): Promise<boolean> {
 }
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
+  /* Employees were already authenticated and authorised by ownerStaffGate. */
+  if ((req as any).staffMember) { next(); return; }
+
   /* ── Path 1: owner_temp_session cookie (impersonation / self-session) ──
    *
    * SECURITY: We must verify that the session was created by the *current*
@@ -541,6 +547,7 @@ router.post("/contract/:bookingId/sign", async (req, res) => {
   return res.json({ ok: true });
 });
 
+router.use(ownerStaffGate);
 router.use(requireAuth);
 router.use(quickSalesRouter);
 router.use(propertyOffersRouter(getOwnerIds));
@@ -548,9 +555,9 @@ router.use(propertyOffersRouter(getOwnerIds));
 // A property-only plan retains booking and property tools, but not the financial
 // and staff-management modules. The trial deliberately enables every module.
 router.use(async (req, res, next) => {
-  const planGated = /^\/(reports|report-years|yearly-summary|yearly-summary-hijri|service-revenue-summary|transaction-history|expenses|expense-categories|staff|salaries|salary|financial-summary|future-cash-summary|refunds|cash-deposit)(\/|$)/.test(req.path);
+  const planGated = /^\/(reports|report-years|yearly-summary|yearly-summary-hijri|service-revenue-summary|transaction-history|expenses|expense-categories|staff|salaries|salary|financial-summary|future-cash-summary|refunds|cash-deposit)(\/|$)/i.test(req.path);
   // Salary logs belong to the section too; booking collection/deposit routes stay open.
-  if (!planGated && !/^\/salary-logs(\/|$)/.test(req.path)) return next();
+  if (!planGated && !/^\/salary-logs(\/|$)/i.test(req.path)) return next();
   try {
     const section = await ownerFinanceSection(req.user!.id);
     if (!section.visible) return res.status(403).json({ error: "قسم الشؤون المالية والإدارية غير مفعّل لحسابك", financeSectionDisabled: true });
@@ -644,7 +651,7 @@ export async function resolveOwnerApplication(req: Request): Promise<ResolvedOwn
   }
 
   /* Strategy 3 — first verified link or profile creation for an external account */
-  if (userId && !(isPlatformAdmin(req) && !(req.user as any)?.isImpersonated)) {
+  if (userId && !(req.user as any)?.isStaff && !(isPlatformAdmin(req) && !(req.user as any)?.isImpersonated)) {
     const linkedEmail = await ensureOwnerProfile({
       userId,
       email: req.user?.email,
@@ -845,6 +852,19 @@ async function findLatestRegisteredBusinessType(
 /* ── GET /owner/profile — fetch owner profile ──────────────── */
 router.get("/profile", async (req, res) => {
   try {
+    if ((req as any).staffMember) {
+      // Display preferences only: the owner's personal data stays private.
+      const application = await resolveOwnerApplication(req);
+      const result = application ? await db.execute(sql`SELECT bookings_cal_pref, reports_cal_pref, salary_cal_pref
+        FROM owner_applications WHERE id = ${application.id} LIMIT 1`) : null;
+      const row = (result as any)?.rows?.[0];
+      return res.json({
+        bookingsCalPref: row?.bookings_cal_pref ?? "hijri",
+        reportsCalPref: row?.reports_cal_pref ?? "hijri",
+        salaryCalPref: row?.salary_cal_pref ?? "gregorian",
+      });
+    }
+
     const userId = req.user?.id ?? null;
 
     /* ── Path 1: owner has an owner_applications record ── */
@@ -3050,6 +3070,16 @@ router.get("/plan-limits", async (req, res) => {
   const access = await ownerPlanAccess(ownerId);
   const billing = await getSubscriptionBillingReadiness(access.subscription.ownerId);
   const financeSection = await ownerFinanceSection(ownerId);
+  if ((req as any).staffMember) {
+    // Employees only need what their screens read, not billing or wallet details.
+    return res.json({
+      plan: access.subscription.plan, active: access.active, scope: access.scope,
+      freeAccess: access.freeAccess?.active ? { active: true } : null,
+      financeSection: { visible: financeSection.visible, grantsAccess: financeSection.grantsAccess },
+      chaletLimit: access.chaletLimit, chaletCount: access.chaletCount,
+      serviceLimit: access.serviceLimit, serviceCount: access.serviceCount,
+    });
+  }
   return res.json({
     plan: access.subscription.plan,
     active: access.active,

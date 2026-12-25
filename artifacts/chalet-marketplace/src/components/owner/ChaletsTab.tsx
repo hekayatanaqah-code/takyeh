@@ -21,7 +21,7 @@ import { getLocalDateStr, groupBlockedDatesIntoRanges, isCurrentPause } from "@/
 
 /* ════════════════════════════════════════════════════════════════ */
 
-export function ChaletsTab({ submissions, isLoading, ownerChalets, onRequestAddon, listView = "approved" }: { submissions: any[] | undefined; isLoading: boolean; ownerChalets: any[]; onRequestAddon: () => void; listView?: PropertyListView }) {
+export function ChaletsTab({ submissions, isLoading, ownerChalets, onRequestAddon, listView = "approved", canDelete = true }: { submissions: any[] | undefined; isLoading: boolean; ownerChalets: any[]; onRequestAddon: () => void; listView?: PropertyListView; canDelete?: boolean }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [showUpgrade, setShowUpgrade] = useState(false);
@@ -436,7 +436,7 @@ export function ChaletsTab({ submissions, isLoading, ownerChalets, onRequestAddo
                           إيقاف مؤقت
                         </Button>
                       )}
-                      <Button
+                      {canDelete && <Button
                         size="sm"
                         variant="outline"
                         className="gap-1.5 rounded-xl text-xs h-8 border-destructive/40 text-destructive hover:bg-destructive/5"
@@ -444,7 +444,7 @@ export function ChaletsTab({ submissions, isLoading, ownerChalets, onRequestAddo
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         حذف
-                      </Button>
+                      </Button>}
                     </>
                   )}
                 </div>

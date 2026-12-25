@@ -1,3 +1,4 @@
+import { resolveStaffSession, staffOwnerIds } from "../lib/staff-access";
 import { cleanupDetachedMedia } from "../lib/detached-media";
 import { insertRecords, updateRecords } from "@workspace/db/mutations";
 import { Router, type Request } from "express";
@@ -114,6 +115,13 @@ router.post("/check-identity", async (req, res) => {
   });
 });
 
+async function staffSubmissions(req: Request) {
+  const staff = await resolveStaffSession(req);
+  if (!staff || !Object.values(staff.permissions).some(Boolean)) return null;
+  return db.select().from(chaletSubmissionsTable)
+    .where(inArray(chaletSubmissionsTable.ownerId, await staffOwnerIds(staff.ownerId)));
+}
+
 router.get("/", async (req, res) => {
   /* ── Resolve owner ID (token session or normal session) ── */
   let resolvedOwnerId: string | null = null;
@@ -135,6 +143,9 @@ router.get("/", async (req, res) => {
   }
 
   if (!resolvedOwnerId) {
+    /* Owner's employee: read only, and only their own owner's properties. */
+    const rows = await staffSubmissions(req);
+    if (rows) return res.json(rows);
     return res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
   }
 
@@ -221,6 +232,8 @@ router.get("/mine", async (req, res) => {
   }
 
   if (!resolvedOwnerId) {
+    const rows = await staffSubmissions(req);
+    if (rows) return res.json(rows.map(row => ({ id: row.id, nameAr: row.nameAr })).sort((a, b) => a.id - b.id));
     return res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
   }
 

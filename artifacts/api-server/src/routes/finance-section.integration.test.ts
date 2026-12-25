@@ -48,7 +48,7 @@ after(async () => {
 });
 
 const financePaths = ["/owner/expenses", "/owner/staff", "/owner/salary-logs", "/owner/transaction-history",
-  "/owner/financial-summary", "/owner/reports"];
+  "/owner/financial-summary", "/owner/reports", "/owner/Expenses", "/owner/STAFF"];
 
 test("a new owner cannot reach any finance route directly but keeps bookings", async () => {
   for (const path of financePaths) {
