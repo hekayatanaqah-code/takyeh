@@ -25,8 +25,6 @@ export function ServiceSeasonsTab() {
   const [editId, setEditId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
-  const [seasonMode, setSeasonMode] = useState<"global" | "custom">("global");
-  const [globalSeasonId, setGlobalSeasonId] = useState<number | null>(null);
   const emptyForm = { name: "", startDate: "", endDate: "", priceLabel: "", isActive: true };
   const [form, setForm] = useState({ ...emptyForm });
 
@@ -54,8 +52,7 @@ export function ServiceSeasonsTab() {
   });
 
   function resetSeasonForm() {
-    setForm({ ...emptyForm }); setEditId(null); setGlobalSeasonId(null);
-    setSeasonMode("global"); setShowForm(false);
+    setForm({ ...emptyForm }); setEditId(null); setShowForm(false);
   }
 
   // The row being priced: a registration, or a central season not yet enabled.
@@ -70,7 +67,7 @@ export function ServiceSeasonsTab() {
   const today = seasonToday();
   const rows: any[] = [
     ...seasons,
-    ...globalSeasons.filter(g => g.endDate >= today && !seasons.some(s => s.globalSeasonId === g.id)).map(g => ({
+    ...globalSeasons.filter(g => !seasons.some(s => s.globalSeasonId === g.id)).map(g => ({
       id: null, globalSeasonId: g.id, name: g.nameAr, startDate: g.startDate, endDate: g.endDate, isActive: false,
     })),
   ];
@@ -111,17 +108,7 @@ export function ServiceSeasonsTab() {
     setPricingRow(null);
   }
 
-  function selectGlobalSeason(value: string) {
-    const season = globalSeasons.find(s => s.id === Number(value));
-    setGlobalSeasonId(season?.id ?? null);
-    setForm(p => ({ ...p, name: season?.nameAr ?? "", startDate: season?.startDate ?? "", endDate: season?.endDate ?? "" }));
-  }
-
   async function handleSave() {
-    if (seasonMode === "global" && !globalSeasonId) {
-      toast({ title: "اختر موسمًا من قائمة المواسم العامة", variant: "destructive" });
-      return;
-    }
     if (!form.name.trim() || !form.startDate || !form.endDate) {
       toast({ title: "بيانات ناقصة — اسم الموسم والتواريخ مطلوبة", variant: "destructive" });
       return;
@@ -134,9 +121,7 @@ export function ServiceSeasonsTab() {
     try {
       const method = editId ? "PATCH" : "POST";
       const url = editId ? `/providers/my/approved/${providerId}/seasons/${editId}` : `/providers/my/approved/${providerId}/seasons`;
-      const payload = seasonMode === "global"
-        ? { priceLabel: form.priceLabel, isActive: form.isActive, ...(editId ? {} : { globalSeasonId }) }
-        : { ...form, name: form.name.trim(), multiplier: "1.00" };
+      const payload = { ...form, name: form.name.trim(), multiplier: "1.00" };
       const r = await apiFetch(url, { method, body: JSON.stringify(payload) });
       if (!r.ok) { const d = await r.json(); throw new Error(d.error ?? "خطأ"); }
       queryClient.invalidateQueries({ queryKey: ["service-seasons", providerId] });
@@ -161,7 +146,6 @@ export function ServiceSeasonsTab() {
 
   function startEdit(s: any) {
     setForm({ name: s.name, startDate: s.startDate, endDate: s.endDate, priceLabel: s.priceLabel ?? "", isActive: s.isActive });
-    setSeasonMode(s.globalSeasonId ? "global" : "custom"); setGlobalSeasonId(s.globalSeasonId ?? null);
     setEditId(s.id); setShowForm(true);
   }
 
@@ -186,7 +170,7 @@ export function ServiceSeasonsTab() {
           <p className="text-xs text-primary font-medium mt-0.5">{dualStart.hijri} ← {dualEnd.hijri}</p>
           <p className="text-xs text-muted-foreground">{dualStart.gregorian} ← {dualEnd.gregorian}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        {(s.id != null || s.endDate >= today) && <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => setPricingRow(s)} disabled={withdrawn} className="rounded-lg gap-1.5 h-9"
             data-testid={`button-season-pricing-${key}`}><Tag className="w-3.5 h-3.5" />تخصيص الأسعار</Button>
           <Button size="sm" variant="outline" onClick={() => { void toggle(s); }} disabled={withdrawn || togglingKey === key}
@@ -200,7 +184,7 @@ export function ServiceSeasonsTab() {
               {deletingId === s.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}حذف
             </Button>
           </>}
-        </div>
+        </div>}
       </motion.div>
     );
   }
@@ -215,47 +199,11 @@ export function ServiceSeasonsTab() {
 
       {showForm && (
         <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="bg-card border border-border rounded-2xl p-5 space-y-4">
-          <h3 className="font-bold text-foreground">{editId ? "تعديل الموسم" : "موسم جديد"}</h3>
-          {!editId && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap gap-2" aria-label="نوع الموسم">
-                <Button variant={seasonMode === "global" ? "default" : "outline"} aria-pressed={seasonMode === "global"}
-                  onClick={() => { setSeasonMode("global"); setGlobalSeasonId(null); setForm({ ...emptyForm }); }} className="rounded-xl">
-                  المواسم العامة
-                </Button>
-                <Button variant={seasonMode === "custom" ? "default" : "outline"} aria-pressed={seasonMode === "custom"}
-                  onClick={() => { setSeasonMode("custom"); setGlobalSeasonId(null); setForm({ ...emptyForm }); }} className="rounded-xl gap-2">
-                  <Plus className="w-4 h-4" />إضافة موسم مخصص
-                </Button>
-              </div>
-              {seasonMode === "global" && (
-                <div className="space-y-2">
-                  <label htmlFor="service-global-season" className="text-xs font-semibold text-muted-foreground">اختر الموسم العام *</label>
-                  {globalLoading ? <p className="text-sm text-muted-foreground">جارٍ تحميل المواسم العامة...</p>
-                    : globalError ? <div className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-                      تعذّر تحميل المواسم العامة
-                      <Button variant="outline" size="sm" onClick={() => { void retryGlobalSeasons(); }}>إعادة المحاولة</Button>
-                    </div> : !globalSeasons.some(s => s.endDate >= today) ? <p className="text-sm text-muted-foreground">لا توجد مواسم عامة متاحة حاليًا. يمكنك إضافة موسم مخصص.</p>
-                    : <select id="service-global-season" dir="rtl" value={globalSeasonId ?? ""} onChange={e => selectGlobalSeason(e.target.value)}
-                        className="w-full min-w-0 rounded-xl border border-border bg-background px-3 py-2.5 text-sm">
-                      <option value="">اختر موسمًا...</option>
-                      {globalSeasons.filter(s => s.endDate >= today).map(s => {
-                        const registered = seasons.some(row => row.globalSeasonId === s.id);
-                        return <option key={s.id} value={s.id} disabled={registered}>
-                          {s.nameAr}{registered ? " (مسجل بالفعل)" : ""}
-                        </option>;
-                      })}
-                    </select>}
-                  <p className="text-xs text-muted-foreground">اسم الموسم العام وتواريخه تُدار من إدارة المنصة ولا يمكن تعديلها هنا.</p>
-                </div>
-              )}
-            </div>
-          )}
+          <h3 className="font-bold text-foreground">{editId ? "تعديل الموسم" : "إضافة موسم مخصص"}</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label htmlFor="service-season-name" className="text-xs font-semibold text-muted-foreground">اسم الموسم *</label>
-              <Input id="service-season-name" dir="rtl" value={form.name} readOnly={seasonMode === "global"} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} placeholder={seasonMode === "global" ? "يُحدد عند اختيار الموسم العام" : "موسم الصيف، موسم الأعياد..."} className="rounded-xl text-right" />
-              {editId && seasonMode === "global" && <p className="text-xs text-muted-foreground">اسم الموسم وتواريخه تُدار من إدارة المنصة.</p>}
+              <Input id="service-season-name" dir="rtl" value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} placeholder="موسم الصيف، موسم الأعياد..." className="rounded-xl text-right" />
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-muted-foreground">ملاحظة سعرية (اختياري)</label>
@@ -264,44 +212,40 @@ export function ServiceSeasonsTab() {
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-muted-foreground">تاريخ البدء *</label>
               <div className="rounded-xl border border-border bg-background px-3 py-2.5 min-h-[3rem]">
-                {seasonMode === "global"
-                  ? <p className="text-sm">{form.startDate ? `${formatDualDate(form.startDate).hijri} · ${formatDualDate(form.startDate).gregorian}` : "يُحدد عند اختيار الموسم العام"}</p>
-                  : <DualCalendarPicker value={form.startDate} onChange={v => setForm(p => ({ ...p, startDate: v, endDate: p.endDate && p.endDate < v ? "" : p.endDate }))} placeholder="اختر تاريخ البدء" label="من تاريخ" />}
+                <DualCalendarPicker value={form.startDate} onChange={v => setForm(p => ({ ...p, startDate: v, endDate: p.endDate && p.endDate < v ? "" : p.endDate }))} placeholder="اختر تاريخ البدء" label="من تاريخ" />
               </div>
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-muted-foreground">تاريخ الانتهاء *</label>
               <div className="rounded-xl border border-border bg-background px-3 py-2.5 min-h-[3rem]">
-                {seasonMode === "global"
-                  ? <p className="text-sm">{form.endDate ? `${formatDualDate(form.endDate).hijri} · ${formatDualDate(form.endDate).gregorian}` : "يُحدد عند اختيار الموسم العام"}</p>
-                  : <DualCalendarPicker value={form.endDate} onChange={v => setForm(p => ({ ...p, endDate: v }))} placeholder="اختر تاريخ الانتهاء" label="إلى تاريخ" minDate={form.startDate || undefined} />}
+                <DualCalendarPicker value={form.endDate} onChange={v => setForm(p => ({ ...p, endDate: v }))} placeholder="اختر تاريخ الانتهاء" label="إلى تاريخ" minDate={form.startDate || undefined} />
               </div>
             </div>
           </div>
           <div className="flex gap-2 justify-end">
             <Button variant="ghost" disabled={saving} onClick={resetSeasonForm} className="rounded-xl">إلغاء</Button>
-            <Button onClick={handleSave} disabled={saving || (seasonMode === "global" && !editId && (globalLoading || globalError || !globalSeasonId))} className="rounded-xl gap-2">
+            <Button onClick={handleSave} disabled={saving} className="rounded-xl gap-2">
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}حفظ
             </Button>
           </div>
         </motion.div>
       )}
 
-      {globalError && !showForm && <div className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+      {globalError && <div className="flex flex-wrap items-center gap-2 text-sm text-destructive">
         تعذّر تحميل المواسم العامة
         <Button variant="outline" size="sm" onClick={() => { void retryGlobalSeasons(); }}>إعادة المحاولة</Button>
       </div>}
       {seasonsError ? <p className="text-sm text-destructive">تعذّر تحميل مواسم الخدمة. يرجى إعادة المحاولة.</p>
         : isLoading || globalLoading ? <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
-        : rows.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground">
-            <Sunrise className="w-8 h-8 mx-auto mb-3 opacity-30" />
-            <p className="font-medium">لا توجد مواسم مسجلة بعد</p>
-            <p className="text-xs mt-1">سجّل مواسم لتنظيم جدول خدمتك (إجازات، مواسم الذروة...)</p>
-          </div>
-        ) : (
+        : (
           <div className="space-y-3">
-            {currentRows.length === 0 && <p className="text-sm text-muted-foreground text-center py-6">لا توجد مواسم حالية أو قادمة</p>}
+            {rows.length === 0 ? (
+              <div className="text-center py-12 text-muted-foreground">
+                <Sunrise className="w-8 h-8 mx-auto mb-3 opacity-30" />
+                <p className="font-medium">لا توجد مواسم مسجلة بعد</p>
+                <p className="text-xs mt-1">سجّل مواسم لتنظيم جدول خدمتك (إجازات، مواسم الذروة...)</p>
+              </div>
+            ) : currentRows.length === 0 && <p className="text-sm text-muted-foreground text-center py-6">لا توجد مواسم حالية أو قادمة</p>}
             {currentRows.map(renderSeason)}
             <ExpiredSeasons count={expiredRows.length}>{expiredRows.map(renderSeason)}</ExpiredSeasons>
           </div>
