@@ -607,8 +607,11 @@ export function ServiceOffersPanel({ providerId, readOnly = false }: PanelProps)
 
 export function PublicServiceCatalog({ providerId }: { providerId: number }) {
   const [detailsId, setDetailsId] = useState<number | null>(null);
+  // A season search link carries its days; show the prices of the first one.
+  const date = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).get("dates")?.split(",")[0];
   const q = useGetPublicProviderCatalog(providerId, {
-    query: { queryKey: getGetPublicProviderCatalogQueryKey(providerId), enabled: providerId > 0, staleTime: STALE, refetchOnMount: true },
+    query: { queryKey: [...getGetPublicProviderCatalogQueryKey(providerId), date ?? ""], enabled: providerId > 0, staleTime: STALE, refetchOnMount: true },
+    request: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { headers: { "X-Catalog-Date": date } } : undefined,
   });
 
   if (q.isLoading) {
@@ -664,6 +667,7 @@ export function PublicServiceCatalog({ providerId }: { providerId: number }) {
                 <Price value={discounted ? i.finalPrice : i.price} className="text-lg font-extrabold text-primary" />
                 {discounted && <Price value={i.price} className="text-sm text-muted-foreground line-through" />}
                 <span className="text-xs text-muted-foreground">{UNIT_LABEL[i.pricingUnit]}</span>
+                {(i as { seasonName?: string | null }).seasonName && <span className="chip" data-testid={`text-item-season-${i.id}`}>سعر {(i as { seasonName?: string | null }).seasonName}</span>}
                 <Button type="button" size="sm" variant="ghost" className="mr-auto h-8 text-primary" onClick={() => setDetailsId(i.id)}
                   aria-label={`عرض تفاصيل ${i.name}`} data-testid={`button-item-details-${i.id}`}>التفاصيل</Button>
               </div>

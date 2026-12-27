@@ -2,13 +2,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Plus, CheckCircle, Trash2, Sunrise, Edit2, Loader2 } from "lucide-react";
+import { Plus, CheckCircle, Trash2, Sunrise, Edit2, Loader2, Tag, Power } from "lucide-react";
 import { motion } from "framer-motion";
 import { Input } from "@/components/ui/input";
 import { formatDualDate } from "@/lib/hijri";
+import { toAr } from "@/lib/utils";
 import { DualCalendarPicker } from "@/components/ui/DualCalendarPicker";
 import { useServiceErp } from "@/components/owner/OwnerDashboardContexts";
 import { apiFetch } from "@/components/owner/owner-api";
+import { ServiceSeasonPricingDialog } from "@/components/owner/ServiceSeasonPricingDialog";
+import type { SeasonPricing } from "@/lib/serviceSeasonPricing";
 
 
 /* ── Service Seasons Tab ──────────────────────────────────── */
@@ -44,7 +47,7 @@ export function ServiceSeasonsTab() {
       if (!r.ok) throw new Error("تعذّر تحميل المواسم العامة");
       return r.json();
     },
-    enabled: showForm && !!providerId,
+    enabled: !!providerId,
     staleTime: 0,
   });
 
@@ -53,9 +56,56 @@ export function ServiceSeasonsTab() {
     setSeasonMode("global"); setShowForm(false);
   }
 
+  // The row being priced: a registration, or a central season not yet enabled.
+  const [pricingRow, setPricingRow] = useState<any | null>(null);
+  const [togglingKey, setTogglingKey] = useState<string | null>(null);
+
   useEffect(() => {
     resetSeasonForm();
+    setPricingRow(null);
   }, [providerId]);
+
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());
+  const rows: any[] = [
+    ...seasons,
+    ...globalSeasons.filter(g => g.endDate >= today && !seasons.some(s => s.globalSeasonId === g.id)).map(g => ({
+      id: null, globalSeasonId: g.id, name: g.nameAr, startDate: g.startDate, endDate: g.endDate, isActive: false,
+    })),
+  ];
+  const seasonsPath = `/providers/my/approved/${providerId}/seasons`;
+
+  async function send(url: string, method: string, body: object) {
+    const r = await apiFetch(url, { method, body: JSON.stringify(body) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error ?? "تعذّر الحفظ");
+    return data;
+  }
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["service-seasons", providerId] });
+  const register = (row: any) => send(seasonsPath, "POST", { globalSeasonId: row.globalSeasonId, isActive: true });
+
+  async function toggle(row: any) {
+    setTogglingKey(String(row.id ?? `g${row.globalSeasonId}`));
+    try {
+      if (row.id == null) await register(row);
+      else await send(`${seasonsPath}/${row.id}`, "PATCH", { isActive: !row.isActive });
+      await refresh();
+      toast({ title: row.isActive ? "تم إيقاف الموسم لهذا النشاط" : "تم تفعيل الموسم لهذا النشاط" });
+    } catch (e: any) {
+      toast({ title: "خطأ", description: e.message, variant: "destructive" });
+    } finally { setTogglingKey(null); }
+  }
+
+  async function savePricing(pricing: SeasonPricing) {
+    let row = pricingRow;
+    if (row.id == null) {
+      row = await register(row);
+      setPricingRow(row);
+    }
+    await send(`${seasonsPath}/${row.id}/pricing`, "PUT", pricing);
+    await refresh();
+    toast({ title: "تم حفظ أسعار الموسم ✓" });
+    setPricingRow(null);
+  }
 
   function selectGlobalSeason(value: string) {
     const season = globalSeasons.find(s => s.id === Number(value));
@@ -193,9 +243,13 @@ export function ServiceSeasonsTab() {
         </motion.div>
       )}
 
+      {globalError && !showForm && <div className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+        تعذّر تحميل المواسم العامة
+        <Button variant="outline" size="sm" onClick={() => { void retryGlobalSeasons(); }}>إعادة المحاولة</Button>
+      </div>}
       {seasonsError ? <p className="text-sm text-destructive">تعذّر تحميل مواسم الخدمة. يرجى إعادة المحاولة.</p>
-        : isLoading ? <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
-        : seasons.length === 0 ? (
+        : isLoading || globalLoading ? <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
+        : rows.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
             <Sunrise className="w-8 h-8 mx-auto mb-3 opacity-30" />
             <p className="font-medium">لا توجد مواسم مسجلة بعد</p>
@@ -203,33 +257,50 @@ export function ServiceSeasonsTab() {
           </div>
         ) : (
           <div className="space-y-3">
-            {seasons.map((s: any) => {
+            {rows.map((s: any) => {
               const dualStart = formatDualDate(s.startDate);
               const dualEnd   = formatDualDate(s.endDate);
+              const key = String(s.id ?? `g${s.globalSeasonId}`);
+              const priced = Object.keys(s.pricing?.items ?? {}).length;
+              // A central season withdrawn by administration cannot be switched on here.
+              const withdrawn = !!s.globalSeasonId && !globalError && !globalSeasons.some(g => g.id === s.globalSeasonId);
               return (
-                <motion.div key={s.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                  className="bg-card border border-border rounded-2xl px-5 py-4 flex items-center gap-4">
+                <motion.div key={key} initial={{ opacity: 0 }} animate={{ opacity: 1 }} data-testid={`service-season-${key}`}
+                  className="bg-card border border-border rounded-2xl px-4 py-4 flex flex-col gap-3 sm:px-5 lg:flex-row lg:items-center">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-foreground">{s.name}</span>
                       <span className="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded-full">{s.globalSeasonId ? "موسم عام" : "موسم مخصص"}</span>
                       {s.priceLabel && <span className="text-xs bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded-full font-semibold">{s.priceLabel}</span>}
-                      {!s.isActive && <span className="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded-full">معطل</span>}
+                      {priced > 0 && <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-semibold">أسعار مخصصة: {toAr(priced)}</span>}
+                      {!s.isActive && <span className="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded-full">{s.id == null ? "غير مفعّل" : "معطل"}</span>}
                     </div>
-                    <p className="text-xs text-primary font-medium mt-0.5">{dualStart.hijri} هـ → {dualEnd.hijri} هـ</p>
-                    <p className="text-xs text-muted-foreground">{dualStart.gregorian} → {dualEnd.gregorian}</p>
+                    <p className="text-xs text-primary font-medium mt-0.5">{dualStart.hijri} ← {dualEnd.hijri}</p>
+                    <p className="text-xs text-muted-foreground">{dualStart.gregorian} ← {dualEnd.gregorian}</p>
                   </div>
-                  <div className="flex gap-1.5">
-                    <Button variant="ghost" size="icon" onClick={() => startEdit(s)} className="rounded-lg h-8 w-8"><Edit2 className="w-3.5 h-3.5" /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => handleDelete(s.id)} disabled={deletingId === s.id} className="rounded-lg h-8 w-8 text-red-500 hover:text-red-600">
-                      {deletingId === s.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" onClick={() => setPricingRow(s)} disabled={withdrawn} className="rounded-lg gap-1.5 h-9"
+                      data-testid={`button-season-pricing-${key}`}><Tag className="w-3.5 h-3.5" />تخصيص الأسعار</Button>
+                    <Button size="sm" variant="outline" onClick={() => { void toggle(s); }} disabled={withdrawn || togglingKey === key}
+                      className="rounded-lg gap-1.5 h-9" data-testid={`button-season-toggle-${key}`}>
+                      {togglingKey === key ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Power className="w-3.5 h-3.5" />}
+                      {s.isActive ? "إيقاف" : "تفعيل"}
                     </Button>
+                    {s.id != null && <>
+                      <Button size="sm" variant="ghost" onClick={() => startEdit(s)} className="rounded-lg gap-1.5 h-9"><Edit2 className="w-3.5 h-3.5" />تعديل</Button>
+                      <Button size="sm" variant="ghost" onClick={() => handleDelete(s.id)} disabled={deletingId === s.id} className="rounded-lg gap-1.5 h-9 text-red-500 hover:text-red-600">
+                        {deletingId === s.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}حذف
+                      </Button>
+                    </>}
                   </div>
                 </motion.div>
               );
             })}
           </div>
         )}
+      {pricingRow && <ServiceSeasonPricingDialog providerId={providerId!} onClose={() => setPricingRow(null)} onSave={savePricing}
+        season={{ name: pricingRow.name, startDate: pricingRow.startDate, endDate: pricingRow.endDate, global: !!pricingRow.globalSeasonId,
+          registered: pricingRow.id != null, isActive: pricingRow.isActive, pricing: pricingRow.pricing }} />}
     </div>
   );
 }

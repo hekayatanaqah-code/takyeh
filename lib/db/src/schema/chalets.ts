@@ -1130,6 +1130,12 @@ export const serviceBlockedDatesTable = pgTable("service_blocked_dates", {
 export type ServiceBlockedDate = typeof serviceBlockedDatesTable.$inferSelect;
 
 /* ── Service Seasons (pricing/availability periods) ─────────── */
+export type ServiceSeasonPriceRule = {
+  type: "price" | "increase_percent" | "decrease_percent" | "increase_amount" | "decrease_amount";
+  value: number;
+};
+/** Season prices keyed by catalog item id. */
+export type ServiceSeasonPricing = { items: Record<string, ServiceSeasonPriceRule> };
 export const serviceSeasonsTable = pgTable("service_seasons", {
   id: serial("id").primaryKey(),
   providerId: integer("provider_id").notNull().references(() => serviceProvidersTable.id, { onDelete: "cascade" }),
@@ -1140,6 +1146,7 @@ export const serviceSeasonsTable = pgTable("service_seasons", {
   endDate: text("end_date").notNull(),
   priceLabel: text("price_label"),
   multiplier: numeric("multiplier", { precision: 4, scale: 2 }).notNull().default("1.00"),
+  pricing: jsonb("pricing").$type<ServiceSeasonPricing>(),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [

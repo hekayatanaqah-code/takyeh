@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { db, providerCatalogItemsTable as items, providerOffersTable as offers, serviceProvidersTable as providers } from "@workspace/db";
 import { CreateProviderCatalogItemBody, CreateProviderOfferBody } from "@workspace/api-zod";
 import { catalogItemJson, currentCatalogDay, providerOfferJson, publicCatalogItem } from "../lib/provider-catalog";
+import { loadServiceSeasons, serviceSeasonPrice } from "../lib/service-season-pricing";
 import { ObjectStorageService } from "#object-storage";
 
 const router = Router();
@@ -147,12 +148,16 @@ router.delete("/:providerId/offers/:offerId", async (req, res) => {
   return res.status(204).end();
 });
 
-export async function getPublicCatalog(providerId: number) {
-  const [catalog, discounts] = await Promise.all([
+export async function getPublicCatalog(providerId: number, day = currentCatalogDay()) {
+  const [catalog, discounts, seasons] = await Promise.all([
     db.select().from(items).where(and(eq(items.providerId, providerId), eq(items.isActive, true), isNull(items.deletedAt))).orderBy(items.id),
     db.select().from(offers).where(and(eq(offers.providerId, providerId), eq(offers.isActive, true))).orderBy(offers.id),
+    loadServiceSeasons([providerId]),
   ]);
-  const day = currentCatalogDay();
-  return catalog.map(item => publicCatalogItem(item, discounts, day));
+  // Offers discount the price in force that day, including its season price.
+  return catalog.map(item => {
+    const season = serviceSeasonPrice(item, seasons.get(providerId) ?? [], day);
+    return { ...publicCatalogItem({ ...item, price: season.price.toFixed(2) }, discounts, day), seasonName: season.seasonName };
+  });
 }
 export default router;

@@ -13,6 +13,7 @@ import {
 import { activeInventoryOwnerIds as activePropertyOwners, isPausedNow, isBufferBlocked } from "./chalets";
 import { activeInventoryOwnerIds as activeServiceOwners } from "./providers";
 import { currentCatalogDay, publicCatalogItem } from "../lib/provider-catalog";
+import { loadServiceSeasons, serviceSeasonPrice } from "../lib/service-season-pricing";
 import { matchesSeasonLocation, resolveSeasonLocation, uniqueSeasonLocations } from "../lib/season-locations";
 import { getStrictSeasonPropertyQuotes } from "../lib/property-offer-pricing";
 import { dateOverlapsBooking, isPreviewSeasonFixtureOwner, isSeasonDate, propertyDateBlocked, propertyPeriodConflicts, selectedSeasonDates, serviceDayAvailable } from "../lib/marketplace-season-rules";
@@ -107,7 +108,7 @@ router.get("/marketplace/seasons/:seasonId/search", async (req, res) => {
     const propertyIds = properties.map(row => row.id);
     const submissionIds = properties.flatMap(row => row.submissionId == null ? [] : [row.submissionId]);
     const providerIds = services.map(row => row.provider.id);
-    const [blocks, bookings, serviceBlocks, appointments, items, offers] = await Promise.all([
+    const [blocks, bookings, serviceBlocks, appointments, items, offers, providerSeasons] = await Promise.all([
       propertyIds.length ? db.select().from(chaletAvailabilityTable)
         .where(and(inArray(chaletAvailabilityTable.chaletId, propertyIds), inArray(chaletAvailabilityTable.dateStr, dates)))
         : Promise.resolve<Array<typeof chaletAvailabilityTable.$inferSelect>>([]),
@@ -126,6 +127,7 @@ router.get("/marketplace/seasons/:seasonId/search", async (req, res) => {
       providerIds.length ? db.select().from(providerOffersTable)
         .where(and(inArray(providerOffersTable.providerId, providerIds), eq(providerOffersTable.isActive, true)))
         : Promise.resolve<Array<typeof providerOffersTable.$inferSelect>>([]),
+      loadServiceSeasons(providerIds),
     ]);
     const availableProperties = properties.filter(property => {
       const ownedBookings = bookings.filter(booking => booking.submissionId === property.submissionId);
@@ -158,15 +160,18 @@ router.get("/marketplace/seasons/:seasonId/search", async (req, res) => {
       if (!dates.every(day => serviceDayAvailable(day, provider.dailyCapacity,
         serviceBlocks.filter(row => row.providerId === provider.id).map(row => row.dateStr),
         appointments.filter(row => row.providerId === provider.id)))) continue;
-      const multiplier = Number(registration.multiplier);
+      const seasons = providerSeasons.get(provider.id) ?? [];
+      // Registrations without item prices keep their earlier whole-catalog multiplier.
+      const multiplier = Number(registration.multiplier) > 0 ? Number(registration.multiplier) : 1;
       const providerItems = items.filter(item => item.providerId === provider.id);
       const providerDiscounts = offers.filter(offer => offer.providerId === provider.id);
       let best: { price: number; name: string; unit: string; days: Array<{ date: string; price: number; basePrice: number }> } | null = null;
-      if (Number.isFinite(multiplier) && multiplier > 0) for (const item of providerItems) {
-        const basePrice = Math.round(Number(item.price) * multiplier * 100) / 100;
-        const days = dates.map(date => ({
-          date, basePrice, price: publicCatalogItem({ ...item, price: String(basePrice) }, providerDiscounts, date).finalPrice,
-        }));
+      for (const item of providerItems) {
+        const days = dates.map(date => {
+          const season = serviceSeasonPrice(item, seasons, date);
+          const basePrice = season.seasonName ? season.price : Math.round(Number(item.price) * multiplier * 100) / 100;
+          return { date, basePrice, price: publicCatalogItem({ ...item, price: String(basePrice) }, providerDiscounts, date).finalPrice };
+        });
         const price = Math.round(days.reduce((sum, day) => sum + day.price, 0) * 100) / 100;
         if (!best || price < best.price) best = { price, name: item.name, unit: item.pricingUnit, days };
       }

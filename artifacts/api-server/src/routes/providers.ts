@@ -24,6 +24,7 @@ import {
   serviceBlockedDatesTable,
   serviceSeasonsTable,
   globalSeasonsTable,
+  providerCatalogItemsTable,
   serviceAppointmentsTable,
   serviceInsurancesTable,
   serviceReviewInvitationsTable,
@@ -43,6 +44,8 @@ import { initialAppointmentInsurance, serviceAppointmentInsuranceAmount } from "
 import { CreateServiceSeasonBody, UpdateServiceSeasonBody, RecordServiceAppointmentPaymentBody } from "@workspace/api-zod";
 import { randomBytes } from "crypto";
 import providerCatalogRouter, { getPublicCatalog } from "./provider-catalog";
+import { currentCatalogDay } from "../lib/provider-catalog";
+import { applySeasonRule } from "../lib/service-season-pricing";
 import { normalizeCustomerPhone } from "../lib/customerPhone";
 import { ensureOwnerProfile } from "../lib/ownerProfile";
 import { activeOwnersWithFreeAccess, isSubscriptionActive, ownerPlanAccess, preferredOwnerSubscription } from "../lib/subscription-access";
@@ -231,7 +234,10 @@ router.get("/:providerId/catalog", async (req, res) => {
   if (!adminPreview && (!provider.isActive || !provider.ownerId || !(await activeInventoryOwnerIds([provider.ownerId])).has(provider.ownerId))) {
     return res.status(404).json({ error: "الخدمة غير متاحة" });
   }
-  return res.json(await getPublicCatalog(id));
+  // A season search link may ask for a coming day's prices; past days show today's.
+  const date = canonicalGregorianDate.safeParse(req.get("x-catalog-date"));
+  res.vary("X-Catalog-Date");
+  return res.json(await getPublicCatalog(id, date.success && date.data > currentCatalogDay() ? date.data : undefined));
 });
 router.get("/", async (req, res) => {
   const category = typeof req.query.category === "string" ? req.query.category : undefined;
@@ -1075,6 +1081,42 @@ router.patch("/my/approved/:id/seasons/:seasonId", requireAuth, async (req: any,
     return res.status(422).json({ error: "تاريخ الانتهاء يجب ألا يسبق تاريخ البدء" });
   }
   const [updated] = await updateRecords(db, serviceSeasonsTable, parsed.data, eq(serviceSeasonsTable.id, seasonId));
+  return res.json(await serviceSeasonResponse(updated));
+});
+
+const seasonPriceValue = z.number().min(0.01).max(9999999)
+  .refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 0.000001);
+const seasonPricingBody = z.object({
+  items: z.record(z.string().regex(/^[1-9]\d{0,9}$/), z.object({
+    type: z.enum(["price", "increase_percent", "decrease_percent", "increase_amount", "decrease_amount"]),
+    value: seasonPriceValue,
+  }).strict()),
+}).strict();
+
+router.put("/my/approved/:id/seasons/:seasonId/pricing", requireAuth, async (req: any, res) => {
+  const providerId = Number(req.params.id), seasonId = Number(req.params.seasonId);
+  const validId = (value: number) => Number.isInteger(value) && value > 0 && value <= 2147483647;
+  if (!validId(providerId) || !validId(seasonId)) return res.status(404).json({ error: "الموسم غير موجود" });
+  const [owned] = await db.select({ id: serviceSeasonsTable.id }).from(serviceSeasonsTable)
+    .innerJoin(serviceProvidersTable, eq(serviceProvidersTable.id, serviceSeasonsTable.providerId))
+    .where(and(eq(serviceSeasonsTable.id, seasonId), eq(serviceSeasonsTable.providerId, providerId),
+      eq(serviceSeasonsTable.ownerId, req.user.id), eq(serviceProvidersTable.ownerId, req.user.id))).limit(1);
+  if (!owned) return res.status(404).json({ error: "الموسم غير موجود" });
+  const parsed = seasonPricingBody.safeParse(req.body);
+  if (!parsed.success) return res.status(422).json({ error: "تحقق من قيم الأسعار: أرقام موجبة بمنزلتين عشريتين على الأكثر" });
+
+  const catalog = await db.select({ id: providerCatalogItemsTable.id, name: providerCatalogItemsTable.name, price: providerCatalogItemsTable.price })
+    .from(providerCatalogItemsTable)
+    .where(and(eq(providerCatalogItemsTable.providerId, providerId), isNull(providerCatalogItemsTable.deletedAt)));
+  for (const [itemId, rule] of Object.entries(parsed.data.items)) {
+    const item = catalog.find(row => String(row.id) === itemId);
+    if (!item) return res.status(422).json({ error: "أحد العناصر لا يتبع هذه الخدمة" });
+    if (applySeasonRule(Math.round(Number(item.price) * 100), rule) <= 0) {
+      return res.status(422).json({ error: `الخصم على «${item.name}» يجعل سعره صفراً أو أقل` });
+    }
+  }
+  const pricing = Object.keys(parsed.data.items).length ? parsed.data : null;
+  const [updated] = await updateRecords(db, serviceSeasonsTable, { pricing }, eq(serviceSeasonsTable.id, seasonId));
   return res.json(await serviceSeasonResponse(updated));
 });
 
