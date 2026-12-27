@@ -133,16 +133,16 @@ it("creates, reloads and edits private seasons with valid date ranges", async ()
   assert.equal(edited.json.endDate, "2030-07-04");
 });
 
-it("scopes all season actions to the selected owned provider and deletes only its association", async () => {
+it("scopes all season actions to the selected owned provider and deletes only private seasons", async () => {
   assert.equal((await request("GET", `/my/approved/${foreignProviderId}/seasons`)).status, 404);
   assert.equal((await request("POST", `/my/approved/${foreignProviderId}/seasons`, { globalSeasonId: globalId })).status, 404);
   assert.equal((await request("PATCH", `/my/approved/${otherProviderId}/seasons/${customSeasonId}`, { name: "غير مسموح" })).status, 404);
   assert.equal((await request("DELETE", `/my/approved/${otherProviderId}/seasons/${customSeasonId}`)).status, 404);
-  assert.equal((await request("DELETE", `/my/approved/${providerId}/seasons/${linkedSeasonId}`)).status, 200);
+  assert.equal((await request("DELETE", `/my/approved/${providerId}/seasons/${linkedSeasonId}`)).status, 409);
+  assert.equal((await request("DELETE", `/my/approved/${providerId}/seasons/${customSeasonId}`)).status, 200);
   const [definition] = await db.select().from(globalSeasonsTable).where(eq(globalSeasonsTable.id, globalId));
   assert(definition);
   assert((await request("GET", `/my/approved/${otherProviderId}/seasons`)).json.some((s: any) => s.globalSeasonId === globalId));
-  assert.equal((await request("DELETE", `/my/approved/${providerId}/seasons/${customSeasonId}`)).status, 200);
   const remaining = await db.select().from(serviceSeasonsTable).where(eq(serviceSeasonsTable.providerId, providerId));
-  assert.equal(remaining.length, 0);
+  assert.deepEqual(remaining.map(row => row.id), [linkedSeasonId]);
 });

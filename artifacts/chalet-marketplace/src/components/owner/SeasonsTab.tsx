@@ -9,6 +9,8 @@ import { Tooltip as UiTooltip, TooltipContent, TooltipTrigger } from "@/componen
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toAr } from "@/lib/utils";
+import { seasonToday } from "@/lib/season-selection";
+import { ExpiredSeasons } from "@/components/owner/ExpiredSeasons";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { formatDualDate } from "@/lib/hijri";
@@ -250,6 +252,141 @@ export function SeasonsTab({ ownerChalets }: { ownerChalets: any[] }) {
     } finally { setSaving(false); }
   }
 
+  const today = seasonToday();
+  const endsOn = (season: { endDate: string }) => season.endDate.split("T")[0];
+  const currentGlobal = globalSeasons.filter(season => endsOn(season) >= today);
+  const expiredGlobal = globalSeasons.filter(season => endsOn(season) < today);
+  const currentOwn = seasons.filter(season => endsOn(season) >= today);
+  const expiredOwn = seasons.filter(season => endsOn(season) < today);
+
+  function renderGlobalSeason(season: GlobalSeason) {
+    return (
+      <div key={season.id} className="flex items-center gap-3 rounded-xl border border-border bg-background/70 px-3 py-3">
+        <span
+          className="w-3 h-10 rounded-full shrink-0"
+          style={{ backgroundColor: season.color || "#f59e0b" }}
+          aria-hidden="true"
+        />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="text-sm font-semibold text-foreground">{season.nameAr}</p>
+            {!season.isActive && <span className="text-[10px] text-muted-foreground border border-border rounded-full px-2 py-0.5">غير نشط</span>}
+          </div>
+          <p className="text-xs text-muted-foreground mt-1">
+            {season.startDate.split("T")[0].split("-").reverse().join("/")} → {season.endDate.split("T")[0].split("-").reverse().join("/")}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <UiTooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex" tabIndex={season.enabled ? undefined : 0} aria-label={season.enabled ? undefined : "فعّل الموسم لتتمكن من تحديد الأسعار"}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 text-xs gap-1.5"
+              disabled={!season.enabled}
+              onClick={() => openGlobalPricing(season)}
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              تخصيص الأسعار
+            </Button>
+              </span>
+            </TooltipTrigger>
+            {!season.enabled && <TooltipContent dir="rtl">فعّل الموسم لتتمكن من تحديد الأسعار</TooltipContent>}
+          </UiTooltip>
+          <span className="text-xs text-muted-foreground">{season.enabled ? "مفعّل" : "غير مفعّل"}</span>
+          <Switch
+            checked={season.enabled}
+            onCheckedChange={(enabled) => {
+              if (enabled) openGlobalPricing(season);
+              else globalSeasonMutation.mutate({ id: season.id, enabled: false });
+            }}
+            disabled={globalSeasonMutation.isPending || !season.isActive}
+            aria-label={`تفعيل ${season.nameAr}`}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  function renderOwnSeason(s: ChaletSeason) {
+    const days = Math.round((new Date(s.endDate).getTime() - new Date(s.startDate).getTime()) / 86400000) + 1;
+    return (
+      <motion.div
+        key={s.id}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="bg-card border border-border rounded-2xl p-4 flex items-center gap-4"
+      >
+        <div className="w-12 h-12 rounded-xl bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
+          <Sun className="w-6 h-6 text-amber-600 dark:text-amber-400" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="font-semibold text-foreground">{s.nameAr}</p>
+          <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1 text-xs text-muted-foreground">
+            <span>{s.startDate.split("-").reverse().join("/")} → {s.endDate.split("-").reverse().join("/")}</span>
+            <span>({toAr(days)} يوم)</span>
+          </div>
+          {/* Price display — variable daily pricing or fixed */}
+          {(() => {
+            const dp = s.dailyPrices;
+            const dpEntries = dp ? Object.values(dp) : [];
+            const hasDaily = dpEntries.length > 0;
+            if (hasDaily) {
+              const allPrices = dpEntries.flatMap(e => [e.morning, e.evening, e.fullDay].filter(Boolean) as number[]);
+              const minP = Math.min(...allPrices);
+              const maxP = Math.max(...allPrices);
+              const isVariable = minP !== maxP;
+              return (
+                <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-xs">
+                  {isVariable ? (
+                    <span className="text-amber-600 dark:text-amber-400 font-medium">
+                      أسعار متغيرة (تبدأ من {toAr(minP)} ر.س)
+                    </span>
+                  ) : (
+                    <span className="text-primary font-medium">
+                      {toAr(minP)} ر.س / يوم
+                    </span>
+                  )}
+                  <span className="text-muted-foreground/60">· {toAr(days)} {days === 1 ? "يوم" : "أيام"} بأسعار مفصّلة</span>
+                </div>
+              );
+            }
+            return (
+              <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-xs">
+                {s.priceMorning && <span className="text-sky-700 dark:text-sky-400">☀️ {toAr(Number(s.priceMorning))} ر.س</span>}
+                {s.priceEvening && <span className="text-indigo-700 dark:text-indigo-400">🌙 {toAr(Number(s.priceEvening))} ر.س</span>}
+                {s.priceFullDay && <span className="text-emerald-700 dark:text-emerald-400">📅 {toAr(Number(s.priceFullDay))} ر.س</span>}
+                {!s.priceMorning && !s.priceEvening && !s.priceFullDay && (
+                  <span className="text-primary font-semibold">{toAr(Number(s.price))} ر.س</span>
+                )}
+              </div>
+            );
+          })()}
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <Button
+            size="icon"
+            variant="ghost"
+            className="text-muted-foreground hover:text-foreground hover:bg-muted w-8 h-8"
+            onClick={() => openEdit(s)}
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 w-8 h-8"
+            onClick={() => deleteMutation.mutate(s.id)}
+            disabled={deleteMutation.isPending}
+          >
+            <Trash2 className="w-4 h-4" />
+          </Button>
+        </div>
+      </motion.div>
+    );
+  }
+
   if (ownerChalets.length === 0) {
     return (
       <div className="text-center py-12">
@@ -318,53 +455,8 @@ export function SeasonsTab({ ownerChalets }: { ownerChalets: any[] }) {
           </p>
         ) : (
           <div className="space-y-2">
-            {globalSeasons.map((season) => (
-              <div key={season.id} className="flex items-center gap-3 rounded-xl border border-border bg-background/70 px-3 py-3">
-                <span
-                  className="w-3 h-10 rounded-full shrink-0"
-                  style={{ backgroundColor: season.color || "#f59e0b" }}
-                  aria-hidden="true"
-                />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="text-sm font-semibold text-foreground">{season.nameAr}</p>
-                    {!season.isActive && <span className="text-[10px] text-muted-foreground border border-border rounded-full px-2 py-0.5">غير نشط</span>}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {season.startDate.split("T")[0].split("-").reverse().join("/")} → {season.endDate.split("T")[0].split("-").reverse().join("/")}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <UiTooltip>
-                    <TooltipTrigger asChild>
-                      <span className="inline-flex" tabIndex={season.enabled ? undefined : 0} aria-label={season.enabled ? undefined : "فعّل الموسم لتتمكن من تحديد الأسعار"}>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 text-xs gap-1.5"
-                      disabled={!season.enabled}
-                      onClick={() => openGlobalPricing(season)}
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      تخصيص الأسعار
-                    </Button>
-                      </span>
-                    </TooltipTrigger>
-                    {!season.enabled && <TooltipContent dir="rtl">فعّل الموسم لتتمكن من تحديد الأسعار</TooltipContent>}
-                  </UiTooltip>
-                  <span className="text-xs text-muted-foreground">{season.enabled ? "مفعّل" : "غير مفعّل"}</span>
-                  <Switch
-                    checked={season.enabled}
-                    onCheckedChange={(enabled) => {
-                      if (enabled) openGlobalPricing(season);
-                      else globalSeasonMutation.mutate({ id: season.id, enabled: false });
-                    }}
-                    disabled={globalSeasonMutation.isPending || !season.isActive}
-                    aria-label={`تفعيل ${season.nameAr}`}
-                  />
-                </div>
-              </div>
-            ))}
+            {!currentGlobal.length && <p className="text-xs text-muted-foreground text-center py-3">لا توجد مواسم مركزية حالية أو قادمة.</p>}
+            {currentGlobal.map(renderGlobalSeason)}
           </div>
         )}
       </section>
@@ -380,85 +472,15 @@ export function SeasonsTab({ ownerChalets }: { ownerChalets: any[] }) {
         </div>
       ) : (
         <div className="space-y-3">
-          {seasons.map((s) => {
-            const days = Math.round((new Date(s.endDate).getTime() - new Date(s.startDate).getTime()) / 86400000) + 1;
-            return (
-              <motion.div
-                key={s.id}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-card border border-border rounded-2xl p-4 flex items-center gap-4"
-              >
-                <div className="w-12 h-12 rounded-xl bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
-                  <Sun className="w-6 h-6 text-amber-600 dark:text-amber-400" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-foreground">{s.nameAr}</p>
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1 text-xs text-muted-foreground">
-                    <span>{s.startDate.split("-").reverse().join("/")} → {s.endDate.split("-").reverse().join("/")}</span>
-                    <span>({toAr(days)} يوم)</span>
-                  </div>
-                  {/* Price display — variable daily pricing or fixed */}
-                  {(() => {
-                    const dp = s.dailyPrices;
-                    const dpEntries = dp ? Object.values(dp) : [];
-                    const hasDaily = dpEntries.length > 0;
-                    if (hasDaily) {
-                      const allPrices = dpEntries.flatMap(e => [e.morning, e.evening, e.fullDay].filter(Boolean) as number[]);
-                      const minP = Math.min(...allPrices);
-                      const maxP = Math.max(...allPrices);
-                      const isVariable = minP !== maxP;
-                      return (
-                        <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-xs">
-                          {isVariable ? (
-                            <span className="text-amber-600 dark:text-amber-400 font-medium">
-                              أسعار متغيرة (تبدأ من {toAr(minP)} ر.س)
-                            </span>
-                          ) : (
-                            <span className="text-primary font-medium">
-                              {toAr(minP)} ر.س / يوم
-                            </span>
-                          )}
-                          <span className="text-muted-foreground/60">· {toAr(days)} {days === 1 ? "يوم" : "أيام"} بأسعار مفصّلة</span>
-                        </div>
-                      );
-                    }
-                    return (
-                      <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-xs">
-                        {s.priceMorning && <span className="text-sky-700 dark:text-sky-400">☀️ {toAr(Number(s.priceMorning))} ر.س</span>}
-                        {s.priceEvening && <span className="text-indigo-700 dark:text-indigo-400">🌙 {toAr(Number(s.priceEvening))} ر.س</span>}
-                        {s.priceFullDay && <span className="text-emerald-700 dark:text-emerald-400">📅 {toAr(Number(s.priceFullDay))} ر.س</span>}
-                        {!s.priceMorning && !s.priceEvening && !s.priceFullDay && (
-                          <span className="text-primary font-semibold">{toAr(Number(s.price))} ر.س</span>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="text-muted-foreground hover:text-foreground hover:bg-muted w-8 h-8"
-                    onClick={() => openEdit(s)}
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 w-8 h-8"
-                    onClick={() => deleteMutation.mutate(s.id)}
-                    disabled={deleteMutation.isPending}
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
-                </div>
-              </motion.div>
-            );
-          })}
+          {!currentOwn.length && <p className="text-sm text-muted-foreground text-center py-4">لا توجد مواسم خاصة حالية أو قادمة</p>}
+          {currentOwn.map(renderOwnSeason)}
         </div>
       )}
+
+      <ExpiredSeasons count={expiredGlobal.length + expiredOwn.length}>
+        {expiredGlobal.map(renderGlobalSeason)}
+        {expiredOwn.map(renderOwnSeason)}
+      </ExpiredSeasons>
 
       {/* Info box */}
       <div className="rounded-2xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/40 px-4 py-3 flex items-start gap-3">

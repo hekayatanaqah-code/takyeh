@@ -1125,6 +1125,7 @@ router.delete("/my/approved/:id/seasons/:seasonId", requireAuth, async (req: any
   const [row] = await db.select().from(serviceSeasonsTable)
     .where(and(eq(serviceSeasonsTable.id, seasonId), eq(serviceSeasonsTable.providerId, Number(req.params.id)))).limit(1);
   if (!row || row.ownerId !== req.user.id) return res.status(404).json({ error: "الموسم غير موجود" });
+  if (row.globalSeasonId) return res.status(409).json({ error: "الموسم العام لا يُحذف؛ يمكنك إيقافه لهذا النشاط" });
   await db.delete(serviceSeasonsTable).where(eq(serviceSeasonsTable.id, seasonId));
   return res.json({ ok: true });
 });
