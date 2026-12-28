@@ -17,6 +17,10 @@ import {
   saveServiceProviderCancellationPolicy,
   saveServiceSubmissionCancellationPolicy,
 } from "../lib/cancellation-policy";
+import {
+  currentServiceContract, freezeSignedServiceContracts, getServiceTermsEnabled,
+  saveServiceContractSnapshot, saveServiceTermsEnabled, signedServiceContract,
+} from "../lib/service-contract-terms";
 import { db } from "@workspace/db";
 import {
   serviceProviderSubmissionsTable,
@@ -168,9 +172,15 @@ router.get("/service-contract/:appointmentId", async (req, res) => {
     .where(eq(serviceAppointmentsTable.id, appointmentId))
     .limit(1);
   if (!row || !row.requiresContract) return res.status(404).json({ error: "العقد غير موجود" });
-  const policy = await getServiceProviderCancellationPolicy(row.providerId, row.submissionId);
+  const wording = row.contractSigned
+    ? await signedServiceContract(row.providerId, row.id)
+    : await currentServiceContract(row.providerId);
+  const policy = wording;
   return res.json({
     ...row,
+    contractText: wording.contractText,
+    // A drawn signature stays on the contract even if signing is switched off later.
+    includeElectronicSignature: wording.includeElectronicSignature || !!row.contractSignatureDataUrl,
     cancellationWindowEnabled: policy.cancellationWindowEnabled,
     cancellationWindowHours: policy.cancellationWindowHours,
     bookingPolicyText: policy.bookingPolicyText,
@@ -193,6 +203,7 @@ router.post("/service-contract/:appointmentId/sign", async (req, res) => {
       status: serviceAppointmentsTable.status,
       cancelledAt: serviceAppointmentsTable.cancelledAt,
       contractSigned: serviceAppointmentsTable.contractSigned,
+      providerId: serviceAppointmentsTable.providerId,
       requiresContract: serviceProvidersTable.requiresContract,
       includeElectronicSignature: serviceProvidersTable.includeElectronicSignature,
     })
@@ -205,7 +216,10 @@ router.post("/service-contract/:appointmentId/sign", async (req, res) => {
   if (contract.status === "cancelled" || contract.cancelledAt) return res.status(410).json({ error: "لا يمكن توقيع عقد حجز ملغى" });
   if (contract.contractSigned) return res.status(409).json({ error: "تم توقيع هذا العقد مسبقاً" });
 
-  const [updated] = await updateRecords(db, serviceAppointmentsTable, {
+  const wording = await currentServiceContract(contract.providerId);
+  const updated = await db.transaction(async (tx) => {
+    await saveServiceContractSnapshot(appointmentId, wording, tx);
+    const [signed] = await updateRecords(tx, serviceAppointmentsTable, {
       contractSigned: true,
       contractSignatureDataUrl: signatureDataUrl,
       contractSignedAt: new Date(),
@@ -214,6 +228,8 @@ router.post("/service-contract/:appointmentId/sign", async (req, res) => {
       contractSignatureDataUrl: serviceAppointmentsTable.contractSignatureDataUrl,
       contractSignedAt: serviceAppointmentsTable.contractSignedAt,
     });
+    return signed;
+  });
   return res.json(updated);
 });
 
@@ -731,7 +747,10 @@ router.get("/my/approved", requireAuth, async (req: any, res) => {
   const policies = await getServiceProviderCancellationPolicies(
     rows.map((r) => ({ providerId: r.id, submissionId: r.submissionId })),
   );
-  return res.json(rows.reverse().map((r) => ({ ...r, ...(policies.get(r.id) ?? resolveCancellationPolicy(null)) })));
+  const terms = await getServiceTermsEnabled(rows);
+  return res.json(rows.reverse().map((r) => ({
+    ...r, ...(policies.get(r.id) ?? resolveCancellationPolicy(null)), contractTermsEnabled: terms.get(r.id),
+  })));
 });
 
 /* ── Owner: toggle active for approved provider ───── */
@@ -813,6 +832,7 @@ router.patch("/my/approved/:id", requireAuth, async (req: any, res) => {
     requiresInsurance: z.boolean().optional(),
     requiresContract: z.boolean().optional(),
     contractText: z.string().optional().nullable(),
+    contractTermsEnabled: z.boolean().optional(),
     includeElectronicSignature: z.boolean().optional(),
     insuranceAmount: insuranceAmountInput,
     coverageTags: z.array(z.string()).optional(),
@@ -839,12 +859,16 @@ router.patch("/my/approved/:id", requireAuth, async (req: any, res) => {
     cancellationWindowEnabled,
     cancellationWindowHours,
     bookingPolicyText,
+    contractTermsEnabled,
     ...providerUpdate
   } = parsed.data;
+  // Keep what earlier customers signed before the activity wording changes.
+  await freezeSignedServiceContracts(id);
   const [updated] = await updateRecords(db, serviceProvidersTable, {
     ...providerUpdate,
     ...insuranceConfig,
   }, eq(serviceProvidersTable.id, id));
+  if (contractTermsEnabled !== undefined) await saveServiceTermsEnabled(id, contractTermsEnabled);
   let policy = await getServiceProviderCancellationPolicy(id, provider.submissionId);
   if (cancellationWindowEnabled !== undefined || cancellationWindowHours !== undefined || bookingPolicyText !== undefined) {
     policy = await saveServiceProviderCancellationPolicy(id, {
@@ -864,7 +888,8 @@ router.patch("/my/approved/:id", requireAuth, async (req: any, res) => {
       .where(eq(serviceProviderSubmissionsTable.id, provider.submissionId));
   }
   await cleanupDetachedMedia(provider, updated);
-  return res.json({ ...updated, ...policy });
+  const termsEnabled = (await getServiceTermsEnabled([updated])).get(id);
+  return res.json({ ...updated, ...policy, contractTermsEnabled: termsEnabled });
 });
 
 /* ── Owner: provider-scoped review management ────────── */

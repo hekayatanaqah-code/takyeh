@@ -122,7 +122,7 @@ export function ServiceDetailsTab() {
         requiresInsurance: Boolean(provider.requiresInsurance),
         requiresContract: Boolean(provider.requiresContract),
         contractText: provider.contractText ?? "",
-        includeElectronicSignature: provider.includeElectronicSignature !== false,
+        contractTermsEnabled: provider.contractTermsEnabled ?? Boolean(provider.contractText?.trim()),
         insuranceAmount: provider.insuranceAmount == null ? "" : String(provider.insuranceAmount),
         videoUrl: provider.videoUrl ?? "",
         cancellationWindowEnabled: Boolean(provider.cancellationWindowEnabled),
@@ -436,6 +436,21 @@ export function ServiceDetailsTab() {
           <Switch checked={Boolean(form.requiresContract)} onCheckedChange={checked => setForm({ ...form, requiresContract: checked })} />
         </div>
       </div>
+      <div className="mt-3 rounded-2xl border border-border bg-muted/30 p-4 space-y-3" data-testid="service-terms-settings">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <label htmlFor={`activity-terms-switch-${providerId}`} className="text-sm font-bold text-foreground">إضافة شروط وأحكام خاصة: {form.contractTermsEnabled ? "مفعّل" : "غير مفعّل"}</label>
+            <p className="text-xs text-muted-foreground mt-1">اختياري. تظهر في العقد الرقمي عند تفعيلها وكتابة نص.</p>
+          </div>
+          <Switch id={`activity-terms-switch-${providerId}`} data-testid="switch-service-terms" disabled={isReadOnly}
+            checked={Boolean(form.contractTermsEnabled)} onCheckedChange={checked => setForm({ ...form, contractTermsEnabled: checked })} />
+        </div>
+        {form.contractTermsEnabled && (
+          <Textarea aria-label="الشروط والأحكام" data-testid="input-service-terms" value={form.contractText} rows={6} disabled={isReadOnly}
+            onChange={e => setForm({ ...form, contractText: e.target.value })}
+            placeholder="اكتب شروط وأحكام تقديم الخدمة..." className="rounded-xl resize-y text-sm bg-background" />
+        )}
+      </div>
       <div className="mt-3">
         <CancellationPolicyField
           value={{
@@ -614,7 +629,7 @@ export function ServiceDetailsTab() {
       {bannerBlock}
       <QuickSalesSettingsPanel readOnly={isReadOnly} />
       <ServiceActivityDetailsSection id="basic" index={1} title="المعلومات الأساسية والتأمين"
-        hint="الاسم والتواصل والمدينة والوصف والخبرة والتأمين المسترد وإعداد العقود"
+        hint="الاسم والتواصل والمدينة والوصف والخبرة والتأمين والشروط وسياسة الإلغاء"
         open={openSections.basic} onOpenChange={toggleSection("basic")}>
         {basicGridBlock}
         {descriptionBlock}

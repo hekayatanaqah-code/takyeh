@@ -301,10 +301,10 @@ export default function ServiceContractPage() {
             </div>
           </section>
           <section className="p-5 border-b border-[#e3d9cf] space-y-3">
-            <div>
+            {contract.contractText?.trim() && <div data-testid="service-contract-terms">
               <h2 className="text-xs font-bold text-[#75604a] mb-3">الشروط والأحكام</h2>
-              <div className="text-sm leading-8 whitespace-pre-wrap">{saudiMoneyMessage(contract.contractText?.trim() || "لا توجد شروط وأحكام مضافة.")}</div>
-            </div>
+              <div className="text-sm leading-8 whitespace-pre-wrap">{saudiMoneyMessage(contract.contractText.trim())}</div>
+            </div>}
             {(() => {
               const policy = formatCancellationPolicySummary({
                 cancellationWindowEnabled: contract.cancellationWindowEnabled,

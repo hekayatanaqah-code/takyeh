@@ -15,6 +15,7 @@ import {
   resolveCancellationPolicy,
   saveServiceProviderCancellationPolicy,
 } from "../lib/cancellation-policy";
+import { freezeSignedServiceContracts } from "../lib/service-contract-terms";
 import multer from "multer";
 import sharp from "sharp";
 import { ObjectStorageService } from "#object-storage";
@@ -2480,6 +2481,7 @@ router.patch("/service-submissions/:id/status", requireChaletApprovalsAdmin, asy
       const subPolicies = await getServiceSubmissionCancellationPolicies([id]);
       const policy = subPolicies.get(id);
       if (policy) {
+        await freezeSignedServiceContracts(publishedProvider.id);
         await saveServiceProviderCancellationPolicy(publishedProvider.id, policy);
       }
     }

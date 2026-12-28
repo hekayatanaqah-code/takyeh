@@ -17,6 +17,7 @@ type Props = {
   provider: { id: number; businessName: string; requiresInsurance: boolean; insuranceAmount: string | null; requiresContract: boolean };
   tab: string;
   calendarPreference: "hijri" | "gregorian";
+  onEditDetails: () => void;
 };
 
 export function ServiceManagementContent(props: Props) {
@@ -28,7 +29,7 @@ export function ServiceManagementContent(props: Props) {
   </div>;
 }
 
-function SelectedServiceContent({ provider, tab, calendarPreference }: Props) {
+function SelectedServiceContent({ provider, tab, calendarPreference, onEditDetails }: Props) {
   const { isReadOnly } = useReadOnly();
   if (tab === "details") return <ServiceDetailsTab />;
   if (tab === "catalog") return <ServiceCatalogPanel providerId={provider.id} readOnly={isReadOnly} />;
@@ -37,7 +38,7 @@ function SelectedServiceContent({ provider, tab, calendarPreference }: Props) {
   if (tab === "seasons") return <ServiceSeasonsTab />;
   if (tab === "calendar") return <ServiceCalendarBookingsTab />;
   if (tab === "insurance" && hasServiceInsurance(provider)) return <ServiceBookingInsurancesTab />;
-  if (tab === "digitalContracts" && provider.requiresContract) return <ServiceDigitalContractsTab />;
+  if (tab === "digitalContracts" && provider.requiresContract) return <ServiceDigitalContractsTab onEditDetails={onEditDetails} />;
   if (tab === "reviews") return <ServiceReviewsTab />;
   if (tab === "customers") return <AdminFinanceCtx.Provider value={{ unit: { type: "service", id: provider.id, name: provider.businessName } }}>
     <CustomersTab key={provider.id} calendarPreference={calendarPreference} />

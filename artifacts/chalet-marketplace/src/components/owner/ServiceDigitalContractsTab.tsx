@@ -5,8 +5,8 @@ import { useEffect, useState, useMemo, useRef } from "react";
 import { clampPage, filterServiceContracts, paginate, serviceContractStatus, serviceMonthOptions, serviceYearOptions, SERVICE_CONTRACTS_PAGE_SIZE, type ServiceCalView, type ServiceContractStatus } from "@/lib/serviceContractArchive";
 import { publicContractUrl, contractWhatsAppActionText, CONTRACT_STATUS_STYLES } from "@/lib/digitalContracts";
 import { formatDualDate, withHijriEra, HIJRI_MONTHS_AR } from "@/lib/hijri";
-import { ChevronDown, Camera, Loader2, FileText, Settings, Search, Eye, X, RefreshCw, Send, Save, ScrollText, Printer, Paperclip } from "lucide-react";
-import { Textarea } from "@/components/ui/textarea";
+import { ChevronDown, Camera, Pencil, Loader2, FileText, Settings, Search, Eye, X, RefreshCw, Send, Save, ScrollText, Printer, Paperclip } from "lucide-react";
+import { saudiMoneyMessage } from "@/lib/saudiCurrency";
 import { Switch } from "@/components/ui/switch";
 import { toAr } from "@/lib/utils";
 import { formatCancellationPolicySummary } from "@/lib/cancellationPolicy";
@@ -24,20 +24,19 @@ import { ServiceContractPreviewDialog } from "@/components/owner/ServiceContract
 
 
 /* ── Service Digital Contracts Tab ─────────────────────────── */
-export function ServiceDigitalContractsTab() {
+export function ServiceDigitalContractsTab({ onEditDetails }: { onEditDetails: () => void }) {
   const { providerId } = useServiceErp();
   /* Keyed per provider so settings drafts, filters and pages never leak across services. */
-  return <ServiceDigitalContractsTabInner key={providerId ?? "none"} />;
+  return <ServiceDigitalContractsTabInner key={providerId ?? "none"} onEditDetails={onEditDetails} />;
 }
 
-function ServiceDigitalContractsTabInner() {
+function ServiceDigitalContractsTabInner({ onEditDetails }: { onEditDetails: () => void }) {
   const { providerId } = useServiceErp();
   const qc = useQueryClient();
   const { toast } = useToast();
   const { isReadOnly, onBlockedEdit } = useReadOnly();
   const logoInputRef = useRef<HTMLInputElement>(null);
   const [logoUrl, setLogoUrl] = useState("");
-  const [contractText, setContractText] = useState("");
   const [includeSignature, setIncludeSignature] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -65,13 +64,17 @@ function ServiceDigitalContractsTabInner() {
   const providerQ = useQuery<any>({
     queryKey: ["service-provider-detail", providerId],
     queryFn: async () => {
-      const r = await apiFetch(`/providers/${providerId}`);
+      const r = await apiFetch("/providers/my/approved");
       if (!r.ok) throw new Error("provider");
-      return r.json();
+      const rows = await r.json();
+      return rows.find((row: { id: number }) => row.id === providerId) ?? null;
     },
     enabled: !!providerId,
+    refetchOnMount: "always",
   });
   const provider = providerQ.data;
+  const terms: string = provider?.contractTermsEnabled !== false ? provider?.contractText?.trim() ?? "" : "";
+  const cancellationPolicy = formatCancellationPolicySummary(provider);
   const appointmentsQ = useQuery<any[]>({
     queryKey: ["service-appointments", providerId],
     queryFn: async () => {
@@ -91,7 +94,6 @@ function ServiceDigitalContractsTabInner() {
     if (!provider || initializedFor.current === providerId) return;
     initializedFor.current = providerId ?? null;
     setLogoUrl(provider.logoUrl ?? "");
-    setContractText(provider.contractText ?? "");
     setIncludeSignature(provider.includeElectronicSignature !== false);
   }, [provider, providerId]);
 
@@ -135,7 +137,6 @@ function ServiceDigitalContractsTabInner() {
         method: "PATCH",
         body: JSON.stringify({
           logoUrl: logoUrl.trim() || null,
-          contractText: contractText.trim() || null,
           includeElectronicSignature: includeSignature,
         }),
       });
@@ -220,7 +221,7 @@ function ServiceDigitalContractsTabInner() {
           </div>
           <div>
             <h3 className="font-bold text-base text-foreground">إعدادات عقد الخدمة</h3>
-            <p className="text-xs text-muted-foreground">الشعار والشروط والتوقيع الإلكتروني الظاهرة في العقد</p>
+            <p className="text-xs text-muted-foreground">الشعار والتوقيع الإلكتروني؛ الشروط والسياسة من بيانات النشاط</p>
           </div>
         </div>
 
@@ -279,17 +280,19 @@ function ServiceDigitalContractsTabInner() {
           </div>
         </div>
 
-        {/* Terms */}
-        <div className="space-y-2">
-          <label className="text-xs font-medium text-muted-foreground">الشروط والأحكام</label>
-          <Textarea
-            value={contractText}
-            onChange={e => setContractText(e.target.value)}
-            rows={8}
-            data-testid="input-service-contract-text"
-            className="rounded-xl resize-y text-sm bg-background focus-visible:ring-primary/30"
-            placeholder="اكتب شروط وأحكام تقديم الخدمة..."
-          />
+        {/* Terms and cancellation policy are owned by the activity details. */}
+        <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-3" data-testid="service-contract-wording">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">للعرض فقط</p>
+            <button type="button" onClick={onEditDetails} data-testid="button-edit-terms-in-details"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary/30 bg-primary/5 text-primary text-xs font-semibold hover:bg-primary/10 transition-colors">
+              <Pencil className="w-3.5 h-3.5" />تعديل من بيانات النشاط
+            </button>
+          </div>
+          {terms
+            ? <div><p className="text-sm font-semibold text-foreground">الشروط والأحكام</p><p className="text-sm whitespace-pre-wrap leading-7 mt-1">{saudiMoneyMessage(terms)}</p></div>
+            : <p className="text-sm text-muted-foreground">لا توجد شروط خاصة مفعّلة، ولن يظهر هذا القسم في العقد.</p>}
+          <div><p className="text-sm font-semibold text-foreground">سياسة إلغاء الحجز — {cancellationPolicy.badge}</p><p className="text-sm leading-7 mt-1">{cancellationPolicy.text}</p></div>
         </div>
 
         {/* Signature toggle */}
@@ -582,23 +585,18 @@ function ServiceDigitalContractsTabInner() {
             <div className="grid grid-cols-2 border-b border-[#e3d9cf]"><div className="p-4"><p className="text-[10px] text-[#8b5e2b] font-bold">مقدم الخدمة</p><p className="font-semibold mt-1">{provider?.businessName}</p></div><div className="p-4 border-r border-[#e3d9cf]"><p className="text-[10px] text-emerald-700 font-bold">العميل</p><p className="font-semibold mt-1">{previewBooking?.clientName ?? "عميل نموذجي"}</p><p className="text-xs text-[#75604a]" dir="ltr">{previewBooking?.clientPhone ?? ""}</p></div></div>
             {previewBooking && <div className="grid grid-cols-2 gap-3 p-5 border-b border-[#e3d9cf] text-sm"><div><span className="text-[#75604a]">تاريخ الحجز: </span><b>{formatDualDate(previewBooking.dateStr).gregorian}</b></div><div><span className="text-[#75604a]">المدة: </span><b>{serviceDurationLabel(previewBooking.duration, previewBooking.durationUnit) ?? "—"}</b></div><div className="col-span-2"><span className="text-[#75604a]">طريقة تقديم الخدمة: </span><b>{serviceDeliveryMethodLabel(previewBooking.serviceDeliveryMethod)}</b></div><div className="col-span-2"><span className="text-[#75604a]">العنوان والموقع: </span><b>{previewBooking.serviceAddress || "—"}</b></div><div className="col-span-2"><span className="text-[#75604a]">التفاصيل والملاحظات: </span><b className="whitespace-pre-wrap">{previewBooking.notes || "—"}</b></div></div>}
             <div className="p-5 space-y-3">
-              <div>
+              {terms && <div data-testid="service-contract-preview-terms">
                 <p className="text-xs font-bold text-[#75604a] mb-3">الشروط والأحكام</p>
-                <div className="whitespace-pre-wrap leading-8 text-sm">{contractText.trim() || "لم تتم إضافة شروط وأحكام بعد."}</div>
+                <div className="whitespace-pre-wrap leading-8 text-sm">{saudiMoneyMessage(terms)}</div>
+              </div>}
+              <div className={`rounded-xl border p-3.5 space-y-1 ${
+                cancellationPolicy.enabled
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-950"
+                  : "bg-[#fdf9f6] border-[#e3d9cf] text-[#2a2018]"
+              }`}>
+                <p className="text-xs font-bold text-[#75604a]">سياسة إلغاء الحجز — {cancellationPolicy.badge}</p>
+                <p className="text-sm font-medium leading-7">{cancellationPolicy.text}</p>
               </div>
-              {(() => {
-                const policy = formatCancellationPolicySummary(provider);
-                return (
-                  <div className={`rounded-xl border p-3.5 space-y-1 ${
-                    policy.enabled
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-950"
-                      : "bg-[#fdf9f6] border-[#e3d9cf] text-[#2a2018]"
-                  }`}>
-                    <p className="text-xs font-bold text-[#75604a]">سياسة إلغاء الحجز — {policy.badge}</p>
-                    <p className="text-sm font-medium leading-7">{policy.text}</p>
-                  </div>
-                );
-              })()}
             </div>
             {includeSignature && <div className="m-5 mt-0 rounded-xl border border-[#e3d9cf] bg-[#fdf9f6] p-4 text-sm"><b>التوقيع الإلكتروني:</b> {previewBooking?.contractSigned ? "تم توقيع العقد إلكترونياً ✓" : "مساحة توقيع العميل تظهر في العقد المرسل"}</div>}
           </div>

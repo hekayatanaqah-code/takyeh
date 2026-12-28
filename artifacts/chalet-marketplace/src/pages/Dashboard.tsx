@@ -1339,7 +1339,8 @@ export default function Dashboard() {
                       <section className="space-y-3 rounded-2xl border border-border bg-card p-4">
                         <h3 className="text-lg font-bold">{provider.businessName}</h3>
                         <ServiceManagementContent provider={provider} tab={selectedServiceTab}
-                          calendarPreference={ownerProfile?.bookingsCalPref === "gregorian" ? "gregorian" : "hijri"} />
+                          calendarPreference={ownerProfile?.bookingsCalPref === "gregorian" ? "gregorian" : "hijri"}
+                          onEditDetails={() => setSelectedServiceTab("details")} />
                       </section>
                     </ServiceErpCtx.Provider>)}
                   </div>
@@ -1406,7 +1407,8 @@ export default function Dashboard() {
                       {/* ERP Tab Content — core operations only */}
                       <div className="min-h-[300px]">
                         <ServiceManagementContent provider={selectedProvider} tab={selectedServiceTab}
-                          calendarPreference={ownerProfile?.bookingsCalPref === "gregorian" ? "gregorian" : "hijri"} />
+                          calendarPreference={ownerProfile?.bookingsCalPref === "gregorian" ? "gregorian" : "hijri"}
+                          onEditDetails={() => setSelectedServiceTab("details")} />
                       </div>
                       {/* Shortcut to admin-finance */}
                       {isImpersonating && canAccessFinancialAdmin && <div className="mt-4 pt-4 border-t border-border">
