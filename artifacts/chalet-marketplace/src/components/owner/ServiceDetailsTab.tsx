@@ -1,3 +1,4 @@
+import { useServiceSubcategories } from "@/lib/service-subcategories";
 import { confirmMediaRemoval } from "@/components/confirm-media-removal";
 import { Plus, CheckCircle, Trash2, AlertTriangle, Star, Zap, Camera, Loader2, Image as ImageIcon, X } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -98,6 +99,7 @@ export function ServiceDetailsTab() {
     enabled: !!providerId,
   });
 
+  const subcategories = useServiceSubcategories(provider?.category);
   const needsRegistrationCity = !!provider?.submissionId && !String(provider?.city ?? "").trim();
   const { data: originalSubmission, isPending: registrationPending, isError: registrationError, refetch: reloadRegistration } = useQuery<{ city: string }>({
     queryKey: ["service-details-registration-city", providerId, provider?.submissionId],
@@ -115,6 +117,7 @@ export function ServiceDetailsTab() {
       hydratedProviderId.current = providerId;
       setForm({
         businessName: provider.businessName ?? "",
+        subcategoryId: provider.subcategoryId ?? null,
         descriptionAr: provider.descriptionAr ?? "",
         whatsappNumber: fromAr(provider.whatsappNumber ?? ""),
         city: String(provider.city ?? "").trim() || String(originalSubmission?.city ?? "").trim(),
@@ -370,6 +373,21 @@ export function ServiceDetailsTab() {
             </p>
           )}
         </div>
+        {(subcategories.length > 0 || form.subcategoryId != null) && (
+          <div className="space-y-1.5">
+            <label className="text-sm font-semibold text-foreground" htmlFor={`activity-subcategory-${providerId}`}>التخصص / النوع الفرعي (اختياري)</label>
+            <select id={`activity-subcategory-${providerId}`} data-testid="select-activity-subcategory" dir="rtl"
+              className="w-full h-10 rounded-xl border border-input bg-background px-3 text-sm"
+              value={form.subcategoryId ?? ""}
+              onChange={e => setForm({ ...form, subcategoryId: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">بدون تحديد</option>
+              {form.subcategoryId != null && !subcategories.some(item => item.id === form.subcategoryId) && (
+                <option value={form.subcategoryId}>التصنيف الحالي (غير معروض حالياً)</option>
+              )}
+              {subcategories.map(item => <option key={item.id} value={item.id}>{item.labelAr}</option>)}
+            </select>
+          </div>
+        )}
         {/* Years of Experience */}
         <div className="space-y-1.5">
           <label className="text-sm font-semibold text-foreground">سنوات الخبرة</label>

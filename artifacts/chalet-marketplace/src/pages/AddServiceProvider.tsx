@@ -1,3 +1,4 @@
+import { useServiceSubcategories } from "@/lib/service-subcategories";
 import { confirmMediaRemoval } from "@/components/confirm-media-removal";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { fromAr, toAr, registrationPhoneDigits, localRegistrationPhone } from "@/lib/utils";
@@ -160,6 +161,7 @@ export default function AddServiceProvider() {
   const [showCustomFeature, setShowCustomFeature] = useState(false);
 
   const [legalAccepted, setLegalAccepted] = useState(false);
+  const [subcategoryChoice, setSubcategoryChoice] = useState<number | null>(null);
 
   const logoInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
@@ -206,6 +208,9 @@ export default function AddServiceProvider() {
     refetchOnMount: "always",
   });
 
+  const subcategories = useServiceSubcategories(form.category);
+  const subcategory = subcategories.find((item) => item.id === subcategoryChoice);
+
   const otherCategory = serviceCategories.find(
     (category) => category.key === "other" || category.labelAr.trim() === "أخرى",
   );
@@ -241,6 +246,7 @@ export default function AddServiceProvider() {
     const matchedRegionCities = matchedRegionRecord ? serviceCities.map((city) => city.name) : [];
 
     setInitializedSubmissionId(editSubmissionId);
+    setSubcategoryChoice(editingSubmission.subcategoryId ?? null);
     setForm({
       businessName: editingSubmission.businessName ?? "",
       category: isKnownCategory ? submissionCategory : "other",
@@ -567,6 +573,10 @@ export default function AddServiceProvider() {
       const payload = {
         businessName: form.businessName.trim(),
         category: finalCategory,
+        // Omitted when the saved choice is no longer offered, so the server keeps it.
+        subcategoryId: subcategory ? subcategory.id
+          : editSubmissionId && subcategoryChoice != null && subcategoryChoice === editingSubmission?.subcategoryId
+            && finalCategory === editingSubmission?.category ? undefined : null,
         serviceRegionId: Number(regionSelectVal),
         serviceCityId: serviceCities.find((city) => city.name === resolvedCity)?.id,
         city: resolvedCity,
@@ -776,7 +786,7 @@ export default function AddServiceProvider() {
                   <Label>فئة الخدمة <span className="text-red-500">*</span></Label>
                   <Select
                     value={form.category}
-                    onValueChange={(v) => { handleChange("category", v); setCustomCategory(""); }}
+                    onValueChange={(v) => { handleChange("category", v); setCustomCategory(""); setSubcategoryChoice(null); }}
                     required
                   >
                     <SelectTrigger className={fieldErrors.category ? "border-red-500 ring-1 ring-red-500" : ""}>
@@ -792,6 +802,19 @@ export default function AddServiceProvider() {
                     <p className="text-xs text-red-600 dark:text-red-400">{fieldErrors.category}</p>
                   )}
                 </div>
+
+              {subcategories.length > 0 && (
+                <div className="space-y-1.5">
+                  <Label>التخصص / النوع الفرعي <span className="text-xs text-muted-foreground">(اختياري)</span></Label>
+                  <Select value={subcategory ? String(subcategory.id) : "none"} onValueChange={(v) => setSubcategoryChoice(v === "none" ? null : Number(v))}>
+                    <SelectTrigger data-testid="select-subcategory"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">بدون تحديد</SelectItem>
+                      {subcategories.map((item) => <SelectItem key={item.id} value={String(item.id)}>{item.labelAr}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
 
               {form.category === "other" && (
                 <div className="space-y-1.5">
@@ -1469,6 +1492,7 @@ export default function AddServiceProvider() {
                 {[
                   ["اسم النشاط", form.businessName.trim()],
                   ["الفئة", form.category === "other" ? customCategory.trim() : arabicServiceCategoryLabel(orderedServiceCategories.find((c) => c.key === form.category)?.labelAr ?? form.category)],
+                  ...(subcategory ? [["التخصص", subcategory.labelAr]] : []),
                   ["المنطقة", selectedRegion?.name ?? ""],
                   ["المدينة", selectedPrimaryCity],
                   ["رقم واتساب", toAr(form.whatsappNumber)],

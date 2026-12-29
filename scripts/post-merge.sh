@@ -21,3 +21,4 @@ pnpm --filter @workspace/scripts exec tsx src/migrate-provider-catalog.ts
 pnpm --filter @workspace/scripts exec tsx src/migrate-quick-sales.ts
 pnpm --filter @workspace/scripts exec tsx src/migrate-support-messages.ts
 pnpm --filter @workspace/scripts exec tsx src/migrate-booking-checkout.ts
+pnpm --filter @workspace/scripts exec tsx src/migrate-service-subcategories.ts

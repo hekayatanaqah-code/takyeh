@@ -1,7 +1,7 @@
 import { insertRecords } from "@workspace/db/mutations";
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { citiesCatalogTable, regionsCatalogTable, amenitiesCatalogTable, districtsCatalogTable, chaletCategoriesTable, serviceCategoriesTable, expenseCategoriesTable, siteSettingsTable, serviceRegionsCatalogTable, serviceCitiesCatalogTable, serviceDistrictsCatalogTable } from "@workspace/db/schema";
+import { citiesCatalogTable, regionsCatalogTable, amenitiesCatalogTable, districtsCatalogTable, chaletCategoriesTable, serviceCategoriesTable, serviceSubcategoriesTable, expenseCategoriesTable, siteSettingsTable, serviceRegionsCatalogTable, serviceCitiesCatalogTable, serviceDistrictsCatalogTable } from "@workspace/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -134,6 +134,18 @@ router.get("/service-categories", async (_req, res) => {
     .from(serviceCategoriesTable)
     .orderBy(serviceCategoriesTable.sortOrder, serviceCategoriesTable.createdAt);
   return res.json(rows.filter((r) => r.isActive));
+});
+
+/* Active choices only; disabled ones stay linked to their services but are not offered. */
+router.get("/service-subcategories", async (_req, res) => {
+  const [rows, categories] = await Promise.all([
+    db.select().from(serviceSubcategoriesTable)
+      .orderBy(serviceSubcategoriesTable.sortOrder, serviceSubcategoriesTable.id),
+    db.select({ key: serviceCategoriesTable.key, isActive: serviceCategoriesTable.isActive }).from(serviceCategoriesTable),
+  ]);
+  const active = new Set(categories.filter(c => c.isActive).map(c => c.key));
+  return res.json(rows.filter(r => r.isActive && active.has(r.categoryKey))
+    .map(({ id, categoryKey, labelAr }) => ({ id, categoryKey, labelAr })));
 });
 
 router.get("/expense-categories", async (_req, res) => {

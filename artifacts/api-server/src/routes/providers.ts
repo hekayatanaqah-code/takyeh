@@ -5,6 +5,7 @@ import { lockResource } from "@workspace/db/transaction-lock";
 import { normalizeCityName } from "../lib/city-name";
 import { providerCoversCity, shuffledInventory } from "../lib/provider-city-filter";
 import { isArabicServiceCategoryName } from "../lib/service-category-names";
+import { INVALID_SUBCATEGORY, isAllowedSubcategory } from "../lib/service-subcategories";
 import { CreateServiceCityRequestBody } from "@workspace/api-zod";
 import { CityRequestError, createCityRequest } from "../lib/service-city-requests";
 import { includeOwnerActivityKind } from "../lib/owner-activity-registration";
@@ -262,6 +263,10 @@ router.get("/", async (req, res) => {
   if (category && category !== "all") {
     conditions.push(eq(serviceProvidersTable.category, category));
   }
+  const subcategoryId = Number(req.query.subcategory);
+  if (Number.isSafeInteger(subcategoryId) && subcategoryId > 0 && subcategoryId <= 2147483647) {
+    conditions.push(eq(serviceProvidersTable.subcategoryId, subcategoryId));
+  }
   const rows = await db
     .select()
     .from(serviceProvidersTable)
@@ -420,6 +425,7 @@ router.post("/submit", requireAuth, async (req: any, res) => {
   // so we validate them as non-empty strings — not with .url()
   const schema = z.object({
     businessName: z.string().min(2, "اسم النشاط يجب أن يكون حرفين على الأقل"),
+    subcategoryId: z.number().int().positive().max(2147483647).nullable().optional(),
     category: z.string().min(1, "يرجى اختيار فئة الخدمة"),
     serviceRegionId: z.number().int().positive(),
     serviceCityId: z.number().int().positive(),
@@ -464,6 +470,9 @@ router.post("/submit", requireAuth, async (req: any, res) => {
       error: "اختر فئة من القائمة أو اكتب اسمها بالعربية",
       fieldErrors: { category: "اختر فئة من القائمة أو اكتب اسمها بالعربية" },
     });
+  }
+  if (data.subcategoryId != null && !(await isAllowedSubcategory(data.category, data.subcategoryId))) {
+    return res.status(422).json({ error: INVALID_SUBCATEGORY, fieldErrors: { subcategoryId: INVALID_SUBCATEGORY } });
   }
   const access = await ownerPlanAccess(req.user.id);
   if (!access.canSubmitActivities) {
@@ -519,6 +528,7 @@ router.post("/submit", requireAuth, async (req: any, res) => {
     ownerId: req.user.id,
     businessName: data.businessName,
     category: data.category,
+    subcategoryId: data.subcategoryId ?? null,
     serviceRegionId: data.serviceRegionId,
     serviceCityId: data.serviceCityId,
     city: data.city,
@@ -621,6 +631,7 @@ router.patch("/my/submissions/:id", requireAuth, async (req: any, res) => {
 
   const schema = z.object({
     businessName: z.string().min(2, "اسم النشاط يجب أن يكون حرفين على الأقل").optional(),
+    subcategoryId: z.number().int().positive().max(2147483647).nullable().optional(),
     category: z.string().min(1, "يرجى اختيار فئة الخدمة").optional(),
     serviceRegionId: z.number().int().positive().optional(),
     serviceCityId: z.number().int().positive().optional(),
@@ -660,6 +671,12 @@ router.patch("/my/submissions/:id", requireAuth, async (req: any, res) => {
       error: "اختر فئة من القائمة أو اكتب اسمها بالعربية",
       fieldErrors: { category: "اختر فئة من القائمة أو اكتب اسمها بالعربية" },
     });
+  }
+  const nextCategory = parsed.data.category ?? submission.category;
+  const keptSubcategory = nextCategory === submission.category ? submission.subcategoryId : null;
+  const nextSubcategory = parsed.data.subcategoryId === undefined ? keptSubcategory : parsed.data.subcategoryId;
+  if (nextSubcategory != null && !(await isAllowedSubcategory(nextCategory, nextSubcategory, keptSubcategory))) {
+    return res.status(422).json({ error: INVALID_SUBCATEGORY, fieldErrors: { subcategoryId: INVALID_SUBCATEGORY } });
   }
   const nextRegionId = parsed.data.serviceRegionId ?? submission.serviceRegionId;
   const nextCityId = parsed.data.serviceCityId ?? submission.serviceCityId;
@@ -702,6 +719,7 @@ router.patch("/my/submissions/:id", requireAuth, async (req: any, res) => {
   const [updated] = await updateRecords(db, serviceProviderSubmissionsTable, {
       ...submissionUpdate,
       ...insuranceConfig,
+      subcategoryId: nextSubcategory,
       status: "pending",
       adminNote: null,
     }, eq(serviceProviderSubmissionsTable.id, id));
@@ -821,6 +839,7 @@ router.patch("/my/approved/:id", requireAuth, async (req: any, res) => {
 
   const schema = z.object({
     businessName: z.string().min(2).optional(),
+    subcategoryId: z.number().int().positive().max(2147483647).nullable().optional(),
     descriptionAr: z.string().optional().nullable(),
     whatsappNumber: z.string().min(9).optional(),
     instagramAccount: z.string().trim().max(200, "حساب إنستقرام طويل جداً").transform(value => value || null).nullable().optional(),
@@ -844,6 +863,10 @@ router.patch("/my/approved/:id", requireAuth, async (req: any, res) => {
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(422).json({ error: "بيانات غير صحيحة", fieldErrors: parsed.error.flatten().fieldErrors });
+  if (parsed.data.subcategoryId != null
+    && !(await isAllowedSubcategory(provider.category, parsed.data.subcategoryId, provider.subcategoryId))) {
+    return res.status(422).json({ error: INVALID_SUBCATEGORY });
+  }
   const insuranceConfig = normalizeInsuranceConfig(
     parsed.data.requiresInsurance ?? provider.requiresInsurance,
     parsed.data.insuranceAmount === undefined ? provider.insuranceAmount : parsed.data.insuranceAmount,
@@ -879,6 +902,10 @@ router.patch("/my/approved/:id", requireAuth, async (req: any, res) => {
     if (provider.submissionId) {
       await saveServiceSubmissionCancellationPolicy(provider.submissionId, policy);
     }
+  }
+  if (provider.submissionId && parsed.data.subcategoryId !== undefined) {
+    await db.update(serviceProviderSubmissionsTable).set({ subcategoryId: parsed.data.subcategoryId })
+      .where(eq(serviceProviderSubmissionsTable.id, provider.submissionId));
   }
   // Registration and published activity are mirrors of the same live media.
   const mediaPatch = Object.fromEntries(["logoUrl", "galleryPhotos", "videoUrl"]

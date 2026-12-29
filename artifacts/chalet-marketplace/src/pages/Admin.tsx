@@ -4,6 +4,7 @@ import { ServiceCityRequestsTab } from "@/pages/admin/ServiceCityRequestsTab";
 import { AdminProfile } from "@/components/admin/AdminProfile";
 import { arabicServiceCategoryLabel } from "@/lib/serviceCategoryLabel";
 import { NewServiceCategoryActions } from "@/components/admin-new-category";
+import { AdminServiceSubcategories } from "@/components/admin-service-subcategories";
 import { resolveOwnerPreviewLink } from "@/lib/ownerPreviewLink";
 import { AdminVideoPreview } from "@/components/admin/AdminVideoPreview";
 import { resolveAdminMediaUrl, resolveInstagramUrl } from "@/lib/adminMediaUtils";
@@ -3655,7 +3656,7 @@ function ServiceCategoriesTab() {
     onSuccess: () => {
       setNewForm({ labelAr: "", emoji: "" });
       qc.invalidateQueries({ queryKey: ["admin", "service-categories"] });
-      qc.invalidateQueries({ queryKey: ["catalog", "service-categories"] });
+      qc.invalidateQueries({ queryKey: ["catalog", "service-categories"] }); qc.invalidateQueries({ queryKey: ["admin", "service-subcategories"] });
     },
   });
 
@@ -3670,7 +3671,7 @@ function ServiceCategoriesTab() {
     onSuccess: () => {
       setEditId(null);
       qc.invalidateQueries({ queryKey: ["admin", "service-categories"] });
-      qc.invalidateQueries({ queryKey: ["catalog", "service-categories"] });
+      qc.invalidateQueries({ queryKey: ["catalog", "service-categories"] }); qc.invalidateQueries({ queryKey: ["admin", "service-subcategories"] });
       qc.invalidateQueries({ queryKey: ["admin", "provider-submissions"] });
       qc.invalidateQueries({ queryKey: ["admin", "published-service-providers"] });
     },
@@ -3679,12 +3680,13 @@ function ServiceCategoriesTab() {
   const deleteCategory = useMutation({
     mutationFn: async (id: number) => {
       const r = await apiFetch(`/admin/service-categories/${id}`, { method: "DELETE" });
-      if (!r.ok) throw new Error("فشل الحذف");
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "فشل الحذف");
     },
+    onError: (error: Error) => { setDeleteId(null); window.alert(error.message); },
     onSuccess: () => {
       setDeleteId(null);
       qc.invalidateQueries({ queryKey: ["admin", "service-categories"] });
-      qc.invalidateQueries({ queryKey: ["catalog", "service-categories"] });
+      qc.invalidateQueries({ queryKey: ["catalog", "service-categories"] }); qc.invalidateQueries({ queryKey: ["admin", "service-subcategories"] });
     },
   });
 
@@ -3697,7 +3699,7 @@ function ServiceCategoriesTab() {
       });
       setIsDirtyOrder(false);
       qc.invalidateQueries({ queryKey: ["admin", "service-categories"] });
-      qc.invalidateQueries({ queryKey: ["catalog", "service-categories"] });
+      qc.invalidateQueries({ queryKey: ["catalog", "service-categories"] }); qc.invalidateQueries({ queryKey: ["admin", "service-subcategories"] });
     } finally {
       setSavingOrder(false);
     }
@@ -10501,7 +10503,7 @@ export default function Admin() {
         {activeTab === "services"             && <ServicesTab />}
         {activeTab === "serviceSubmissions"   && <ProviderSubmissionsTab />}
         {activeTab === "globalSeasons"        && <GlobalSeasonsTab />}
-        {activeTab === "serviceCategories"   && <ServiceCategoriesTab />}
+        {activeTab === "serviceCategories"   && <div className="space-y-8"><ServiceCategoriesTab /><AdminServiceSubcategories /></div>}
         {activeTab === "expenseCategories"   && <ExpenseCategoriesTab />}
         {activeTab === "locations"           && <LocationsTab />}
         {activeTab === "serviceLocations"    && <ServiceLocationsTab />}

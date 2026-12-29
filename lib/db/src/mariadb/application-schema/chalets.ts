@@ -121,6 +121,11 @@ export { serviceCategoriesTable };
 
 export type ServiceCategory = typeof serviceCategoriesTable.$inferSelect;
 
+import { serviceSubcategoriesTable } from "./tables/service_subcategories";
+export { serviceSubcategoriesTable };
+
+export type ServiceSubcategory = typeof serviceSubcategoriesTable.$inferSelect;
+
 import { serviceProviderSubmissionsTable } from "./tables/service_provider_submissions";
 export { serviceProviderSubmissionsTable };
 

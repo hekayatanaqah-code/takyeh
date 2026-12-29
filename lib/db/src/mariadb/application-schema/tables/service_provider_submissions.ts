@@ -4,12 +4,14 @@ import * as m from "drizzle-orm/mysql-core";
 import { sql, desc } from "drizzle-orm";
 import { serviceCitiesCatalogTable } from "./service_cities_catalog";
 import { serviceRegionsCatalogTable } from "./service_regions_catalog";
+import { serviceSubcategoriesTable } from "./service_subcategories";
 
 export const serviceProviderSubmissionsTable = m.mysqlTable("service_provider_submissions", {
   id: m.int("id").notNull().autoincrement(),
   ownerId: m.longtext("owner_id"),
   businessName: m.longtext("business_name").notNull(),
   category: m.longtext("category").notNull(),
+  subcategoryId: m.int("subcategory_id"),
   city: m.longtext("city").notNull(),
   descriptionAr: m.longtext("description_ar"),
   whatsappNumber: m.longtext("whatsapp_number").notNull(),
@@ -40,6 +42,7 @@ export const serviceProviderSubmissionsTable = m.mysqlTable("service_provider_su
   m.check("service_provider_submissions_requires_contract_bool", sql.raw("`requires_contract` IN (0,1)")),
   m.check("service_provider_submissions_include_electronic_signature_bool", sql.raw("`include_electronic_signature` IN (0,1)")),
   m.primaryKey({ columns: [table.id] }),
+  m.foreignKey({ name: "service_provider_submissions_subcategory_id_fkey", columns: [table.subcategoryId], foreignColumns: [serviceSubcategoriesTable.id] }).onDelete("restrict").onUpdate("restrict"),
   m.foreignKey({ name: "service_provider_submissions_service_city_id_fkey", columns: [table.serviceCityId], foreignColumns: [serviceCitiesCatalogTable.id] }).onDelete("restrict").onUpdate("restrict"),
   m.foreignKey({ name: "service_provider_submissions_service_region_id_fkey", columns: [table.serviceRegionId], foreignColumns: [serviceRegionsCatalogTable.id] }).onDelete("restrict").onUpdate("restrict"),
 ]);

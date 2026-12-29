@@ -1,3 +1,4 @@
+import { useServiceSubcategories } from "@/lib/service-subcategories";
 import { useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { motion } from "framer-motion";
@@ -110,6 +111,8 @@ export default function Home() {
   );
   /* Services search state — pre-fill date from URL */
   const [svcCategory, setSvcCategory]       = useState<string>("");
+  const [svcSubcategory, setSvcSubcategory] = useState("all");
+  const svcSubcategories = useServiceSubcategories(svcCategory);
   const [svcCity, setSvcCity]               = useState<string>("");
   const [svcDate, setSvcDate]               = useState<string>(_initDate);
   const [svcSearchError, setSvcSearchError] = useState<string>("");
@@ -202,6 +205,8 @@ export default function Home() {
     setSvcSearchError("");
     const params = new URLSearchParams();
     if (svcCategory && svcCategory !== "all") params.append("category", svcCategory);
+    // Only a choice that belongs to the selected category is sent.
+    if (svcSubcategories.some((item) => String(item.id) === svcSubcategory)) params.append("subcategory", svcSubcategory);
     params.append("city", svcCity);
     if (svcDate)                               params.append("date", svcDate);
     setLocation(`/services${params.toString() ? `?${params.toString()}` : ""}`);
@@ -616,6 +621,7 @@ export default function Home() {
                         <p className="text-xs font-semibold text-muted-foreground text-right mb-1">نوع الخدمة</p>
                         <Select value={svcCategory} onValueChange={(value) => {
                           setSvcCategory(value);
+                          setSvcSubcategory("all");
                           setSvcSearchError("");
                         }}>
                           <SelectTrigger className="w-full border-0 p-0 h-auto focus:ring-0 shadow-none text-foreground font-medium">
@@ -632,6 +638,21 @@ export default function Home() {
                         </Select>
                       </div>
                     </div>
+
+                    {svcSubcategories.length > 0 && (
+                      <div className="flex-1 min-w-[160px] min-h-16 bg-white dark:bg-card rounded-xl px-4 py-2.5">
+                        <p className="text-xs font-semibold text-muted-foreground text-right mb-1">التخصص / النوع الفرعي</p>
+                        <Select dir="rtl" value={svcSubcategory} onValueChange={setSvcSubcategory}>
+                          <SelectTrigger aria-label="التخصص / النوع الفرعي" className="w-full border-0 p-0 h-auto focus:ring-0 shadow-none text-foreground font-medium text-sm">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">الكل</SelectItem>
+                            {svcSubcategories.map((item) => <SelectItem key={item.id} value={String(item.id)}>{item.labelAr}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
 
                     {/* City */}
                     <div className="flex-1 min-w-[160px] min-h-16 bg-white dark:bg-card rounded-xl px-4 py-2.5 flex items-center gap-3">

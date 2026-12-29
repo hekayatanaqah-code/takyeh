@@ -6,6 +6,7 @@ import { Router } from "express";
 import { lockResource } from "@workspace/db/transaction-lock";
 import { adminServiceCityRequestsRouter } from "./admin-service-city-requests";
 import { arabicServiceCategoryName, serviceCategoryCreationSchema } from "../lib/service-category-names";
+import { INVALID_SUBCATEGORY, isAllowedSubcategory } from "../lib/service-subcategories";
 import photographyAdminRouter from "./photography-admin";
 import partnerAccountsRouter from "./admin-partner-accounts";
 import ownerServicesAdminRouter from "./owner-services-admin";
@@ -40,6 +41,7 @@ import {
   externalServicesTable,
   chaletCategoriesTable,
   serviceCategoriesTable,
+  serviceSubcategoriesTable,
   expenseCategoriesTable,
   siteSettingsTable,
   ownerNotificationsTable,
@@ -333,7 +335,7 @@ const adminRoutePermissions: Array<[RegExp, AdminPermKey]> = [
   [/^\/(?:owners|applications|partner-accounts)(?:\/|$)/, "userManagement"],
   [/^\/(?:regions|cities|districts|amenities|categories)(?:\/|$)/, "platformSettings"],
   [/^\/(?:services)(?:\/|$)/, "serviceListings"],
-  [/^\/(?:service-categories|service-regions|service-cities|service-districts|service-city-requests)(?:\/|$)/, "serviceCatalog"],
+  [/^\/(?:service-categories|service-subcategories|service-regions|service-cities|service-districts|service-city-requests)(?:\/|$)/, "serviceCatalog"],
   [/^\/(?:expense-categories|plans)(?:\/|$)/, "financeSettings"],
   [/^\/wa-subscribers(?:\/|$)/, "subscriberManagement"],
 ];
@@ -2196,6 +2198,11 @@ router.delete("/service-categories/:id", async (req, res) => {
     .from(serviceCategoriesTable)
     .where(eq(serviceCategoriesTable.id, id))
     .limit(1);
+  if (cat) {
+    const [child] = await db.select({ id: serviceSubcategoriesTable.id }).from(serviceSubcategoriesTable)
+      .where(eq(serviceSubcategoriesTable.categoryKey, cat.key)).limit(1);
+    if (child) return res.status(409).json({ error: "لهذه الفئة تصنيفات فرعية. عطّل الفئة بدلاً من حذفها" });
+  }
   if (cat && cat.key !== "other") {
     await db
       .update(serviceProviderSubmissionsTable)
@@ -2207,6 +2214,131 @@ router.delete("/service-categories/:id", async (req, res) => {
       .where(eq(serviceProvidersTable.category, cat.key));
   }
   await db.delete(serviceCategoriesTable).where(eq(serviceCategoriesTable.id, id));
+  return res.json({ ok: true });
+});
+
+/* ── Service subcategories ───────────────────────────────────── */
+const subcategoryId = z.number().int().positive().max(2147483647);
+
+async function subcategoryLinks() {
+  const [submissions, providers] = await Promise.all([
+    db.select({
+      id: serviceProviderSubmissionsTable.id, businessName: serviceProviderSubmissionsTable.businessName,
+      category: serviceProviderSubmissionsTable.category, subcategoryId: serviceProviderSubmissionsTable.subcategoryId,
+      status: serviceProviderSubmissionsTable.status,
+    }).from(serviceProviderSubmissionsTable).orderBy(serviceProviderSubmissionsTable.id),
+    db.select({
+      id: serviceProvidersTable.id, submissionId: serviceProvidersTable.submissionId,
+      subcategoryId: serviceProvidersTable.subcategoryId,
+    }).from(serviceProvidersTable),
+  ]);
+  // One service is a registration plus its published mirror; count it once.
+  const linked = new Map<number, Set<string>>();
+  const add = (sub: number | null, service: string) => {
+    if (sub != null) linked.set(sub, (linked.get(sub) ?? new Set()).add(service));
+  };
+  submissions.forEach(row => add(row.subcategoryId, `s${row.id}`));
+  providers.forEach(row => add(row.subcategoryId, row.submissionId != null ? `s${row.submissionId}` : `p${row.id}`));
+  return { submissions, linked };
+}
+
+router.get("/service-subcategories", async (_req, res) => {
+  const [categories, subcategories, { submissions, linked }] = await Promise.all([
+    db.select({ key: serviceCategoriesTable.key, labelAr: serviceCategoriesTable.labelAr, isActive: serviceCategoriesTable.isActive })
+      .from(serviceCategoriesTable).orderBy(serviceCategoriesTable.sortOrder, serviceCategoriesTable.id),
+    db.select().from(serviceSubcategoriesTable).orderBy(serviceSubcategoriesTable.sortOrder, serviceSubcategoriesTable.id),
+    subcategoryLinks(),
+  ]);
+  return res.json({
+    categories,
+    subcategories: subcategories.map(row => ({ ...row, serviceCount: linked.get(row.id)?.size ?? 0 })),
+    services: submissions,
+  });
+});
+
+async function hasSameName(categoryKey: string, labelAr: string, except?: number) {
+  const rows = await db.select({ id: serviceSubcategoriesTable.id, labelAr: serviceSubcategoriesTable.labelAr })
+    .from(serviceSubcategoriesTable).where(eq(serviceSubcategoriesTable.categoryKey, categoryKey));
+  return rows.some(row => row.id !== except && row.labelAr.trim() === labelAr);
+}
+const DUPLICATE_SUBCATEGORY = "يوجد تصنيف فرعي بهذا الاسم في الفئة نفسها";
+const subcategoryName = arabicServiceCategoryName.pipe(z.string().max(100, "الاسم طويل جداً"));
+
+router.post("/service-subcategories", async (req, res) => {
+  const body = z.object({ categoryKey: z.string().min(1), labelAr: subcategoryName }).safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: "اكتب اسم التصنيف بالعربية" });
+  const [category] = await db.select({ key: serviceCategoriesTable.key }).from(serviceCategoriesTable)
+    .where(eq(serviceCategoriesTable.key, body.data.categoryKey)).limit(1);
+  if (!category) return res.status(404).json({ error: "الفئة الرئيسية غير موجودة" });
+  if (await hasSameName(category.key, body.data.labelAr)) return res.status(409).json({ error: DUPLICATE_SUBCATEGORY });
+  const siblings = await db.select({ sortOrder: serviceSubcategoriesTable.sortOrder }).from(serviceSubcategoriesTable)
+    .where(eq(serviceSubcategoriesTable.categoryKey, category.key));
+  const [row] = await insertRecords(db, serviceSubcategoriesTable, {
+    ...body.data, sortOrder: Math.max(0, ...siblings.map(s => s.sortOrder)) + 1,
+  });
+  return res.status(201).json(row);
+});
+
+router.patch("/service-subcategories/reorder", async (req, res) => {
+  const body = z.object({ ids: z.array(subcategoryId).min(1).max(500) }).safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: "بيانات غير صحيحة" });
+  await db.transaction(async tx => {
+    for (const [index, id] of body.data.ids.entries()) {
+      await tx.update(serviceSubcategoriesTable).set({ sortOrder: index + 1 }).where(eq(serviceSubcategoriesTable.id, id));
+    }
+  });
+  return res.json({ ok: true });
+});
+
+router.post("/service-subcategories/assign", async (req, res) => {
+  const body = z.object({
+    submissionIds: z.array(subcategoryId).min(1).max(500),
+    subcategoryId: subcategoryId.nullable(),
+  }).safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: "اختر خدمة واحدة على الأقل" });
+  const ids = [...new Set(body.data.submissionIds)];
+  const result = await db.transaction(async tx => {
+    let change: { subcategoryId: number | null; category?: string } = { subcategoryId: null };
+    if (body.data.subcategoryId != null) {
+      const [target] = await tx.select().from(serviceSubcategoriesTable)
+        .where(eq(serviceSubcategoriesTable.id, body.data.subcategoryId)).limit(1);
+      if (!target) return false;
+      change = { subcategoryId: target.id, category: target.categoryKey };
+    }
+    const found = await tx.select({ id: serviceProviderSubmissionsTable.id }).from(serviceProviderSubmissionsTable)
+      .where(inArray(serviceProviderSubmissionsTable.id, ids)).for("update");
+    if (found.length !== ids.length) return false;
+    // Classification only: approval and publication state are untouched.
+    await tx.update(serviceProviderSubmissionsTable).set(change).where(inArray(serviceProviderSubmissionsTable.id, ids));
+    await tx.update(serviceProvidersTable).set(change).where(inArray(serviceProvidersTable.submissionId, ids));
+    return true;
+  });
+  if (!result) return res.status(404).json({ error: "التصنيف أو الخدمة غير موجودة" });
+  return res.json({ ok: true });
+});
+
+router.patch("/service-subcategories/:id", async (req, res) => {
+  const id = subcategoryId.safeParse(Number(req.params.id));
+  const body = z.object({ labelAr: subcategoryName.optional(), isActive: z.boolean().optional() }).safeParse(req.body);
+  if (!id.success || !body.success || !Object.keys(body.data).length) return res.status(400).json({ error: "اكتب اسم التصنيف بالعربية" });
+  const [row] = await db.select().from(serviceSubcategoriesTable).where(eq(serviceSubcategoriesTable.id, id.data)).limit(1);
+  if (!row) return res.status(404).json({ error: "التصنيف غير موجود" });
+  if (body.data.labelAr && await hasSameName(row.categoryKey, body.data.labelAr, row.id)) {
+    return res.status(409).json({ error: DUPLICATE_SUBCATEGORY });
+  }
+  await db.update(serviceSubcategoriesTable).set(body.data).where(eq(serviceSubcategoriesTable.id, row.id));
+  return res.json({ ok: true });
+});
+
+router.delete("/service-subcategories/:id", async (req, res) => {
+  const id = subcategoryId.safeParse(Number(req.params.id));
+  if (!id.success) return res.status(400).json({ error: "بيانات غير صحيحة" });
+  const { linked } = await subcategoryLinks();
+  if (linked.get(id.data)?.size) {
+    return res.status(409).json({ error: "هذا التصنيف مرتبط بخدمات. عطّله أو انقل خدماته أولاً" });
+  }
+  // The restricting foreign key also refuses a link created after this check.
+  await db.delete(serviceSubcategoriesTable).where(eq(serviceSubcategoriesTable.id, id.data));
   return res.json({ ok: true });
 });
 
@@ -2375,7 +2507,7 @@ router.patch("/service-submissions/:id/status", requireChaletApprovalsAdmin, asy
 
         if (linkedProvider.length > 0) {
           await tx.update(serviceProvidersTable)
-            .set({ instagramAccount: submission.instagramAccount, isActive: true })
+            .set({ instagramAccount: submission.instagramAccount, category: submission.category, subcategoryId: submission.subcategoryId, isActive: true })
             .where(eq(serviceProvidersTable.id, linkedProvider[0].id));
         }
 
@@ -2401,7 +2533,7 @@ router.patch("/service-submissions/:id/status", requireChaletApprovalsAdmin, asy
           if (legacyProviders.length === 1) {
             await tx
               .update(serviceProvidersTable)
-              .set({ submissionId: submission.id, instagramAccount: submission.instagramAccount, isActive: true })
+              .set({ submissionId: submission.id, subcategoryId: submission.subcategoryId, instagramAccount: submission.instagramAccount, isActive: true })
               .where(and(
                 eq(serviceProvidersTable.id, legacyProviders[0].id),
                 isNull(serviceProvidersTable.submissionId),
@@ -2412,6 +2544,7 @@ router.patch("/service-submissions/:id/status", requireChaletApprovalsAdmin, asy
               ownerId: submission.ownerId ?? null,
               businessName: submission.businessName,
               category: submission.category,
+              subcategoryId: submission.subcategoryId,
               serviceRegionId: submission.serviceRegionId,
               serviceCityId: submission.serviceCityId,
               city: submission.city,
@@ -2496,7 +2629,7 @@ router.post("/service-submissions/:id/category", requireChaletApprovalsAdmin, as
   const id = Number(req.params.id);
   const body = z.discriminatedUnion("action", [
     z.object({ action: z.literal("adopt") }),
-    z.object({ action: z.literal("link"), categoryKey: z.string().min(1) }),
+    z.object({ action: z.literal("link"), categoryKey: z.string().min(1), subcategoryId: z.number().int().positive().max(2147483647).nullable().optional() }),
   ]).safeParse(req.body);
   if (!Number.isSafeInteger(id) || id <= 0 || !body.success) return res.status(400).json({ error: "بيانات غير صحيحة" });
   if (body.data.action === "adopt" && !req.isSuperAdmin && !staffHasPermission(req.adminStaff?.permissions, "serviceCatalog")) {
@@ -2512,11 +2645,12 @@ router.post("/service-submissions/:id/category", requireChaletApprovalsAdmin, as
     if (categories.some(category => category.key === typed)) return { status: 409, error: "فئة هذه الخدمة معتمدة بالفعل، حدّث الصفحة" };
 
     if (body.data.action === "link") {
-      const { categoryKey } = body.data;
+      const { categoryKey, subcategoryId = null } = body.data;
       const target = categories.find(category => category.key === categoryKey && category.isActive);
       if (!target) return { status: 400, error: "اختر فئة معتمدة ومفعّلة" };
-      await tx.update(serviceProviderSubmissionsTable).set({ category: target.key }).where(eq(serviceProviderSubmissionsTable.id, id));
-      await tx.update(serviceProvidersTable).set({ category: target.key }).where(eq(serviceProvidersTable.submissionId, id));
+      if (subcategoryId != null && !(await isAllowedSubcategory(target.key, subcategoryId, null, tx))) return { status: 400, error: INVALID_SUBCATEGORY };
+      await tx.update(serviceProviderSubmissionsTable).set({ category: target.key, subcategoryId }).where(eq(serviceProviderSubmissionsTable.id, id));
+      await tx.update(serviceProvidersTable).set({ category: target.key, subcategoryId }).where(eq(serviceProvidersTable.submissionId, id));
       return { status: 200, categoryKey: target.key };
     }
 

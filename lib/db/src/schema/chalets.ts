@@ -365,12 +365,24 @@ export const serviceCategoriesTable = pgTable("service_categories", {
 });
 export type ServiceCategory = typeof serviceCategoriesTable.$inferSelect;
 
+/* ── Service subcategories (optional, under a service category key) ── */
+export const serviceSubcategoriesTable = pgTable("service_subcategories", {
+  id: serial("id").primaryKey(),
+  categoryKey: text("category_key").notNull(),
+  labelAr: text("label_ar").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [uniqueIndex("service_subcategories_category_label_unique").on(table.categoryKey, table.labelAr)]);
+export type ServiceSubcategory = typeof serviceSubcategoriesTable.$inferSelect;
+
 /* ── Service Provider Submissions ──────────────────────────── */
 export const serviceProviderSubmissionsTable = pgTable("service_provider_submissions", {
   id: serial("id").primaryKey(),
   ownerId: text("owner_id"),
   businessName: text("business_name").notNull(),
   category: text("category").notNull(),
+  subcategoryId: integer("subcategory_id").references(() => serviceSubcategoriesTable.id, { onDelete: "restrict" }),
   serviceRegionId: integer("service_region_id").references(() => serviceRegionsCatalogTable.id, { onDelete: "restrict" }),
   serviceCityId: integer("service_city_id").references(() => serviceCitiesCatalogTable.id, { onDelete: "restrict" }),
   city: text("city").notNull(),
@@ -405,6 +417,7 @@ export const serviceProvidersTable = pgTable("service_providers", {
   ownerId: text("owner_id"),
   businessName: text("business_name").notNull(),
   category: text("category").notNull(),
+  subcategoryId: integer("subcategory_id").references(() => serviceSubcategoriesTable.id, { onDelete: "restrict" }),
   serviceRegionId: integer("service_region_id").references(() => serviceRegionsCatalogTable.id, { onDelete: "restrict" }),
   serviceCityId: integer("service_city_id").references(() => serviceCitiesCatalogTable.id, { onDelete: "restrict" }),
   city: text("city").notNull(),

@@ -1,3 +1,4 @@
+import { useServiceSubcategories } from "@/lib/service-subcategories";
 import { useState, useMemo, useEffect } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -185,6 +186,10 @@ export default function Services() {
 
   const [activeCategory, setActiveCategory] = useState<string>(initCategory);
   const [cityFilter, setCityFilter]         = useState<string>(initCity);
+  const [subChoice, setSubChoice]           = useState(urlParams.get("subcategory") ?? "all");
+  const subcategories = useServiceSubcategories(activeCategory);
+  /* A choice left over from another category falls back to «الكل». */
+  const subcategory = subcategories.some((item) => String(item.id) === subChoice) ? subChoice : "all";
   const [searchTerm, setSearchTerm]         = useState("");
   const [resultType, setResultType]         = useState<"all" | "services" | "providers">("all");
   const [photosOnly, setPhotosOnly]         = useState(false);
@@ -195,6 +200,7 @@ export default function Services() {
     const p = new URLSearchParams(search);
     setActiveCategory(p.get("category") ?? "all");
     setCityFilter(p.get("city") ?? "all");
+    setSubChoice(p.get("subcategory") ?? "all");
   }, [search]);
 
   /* ── Service categories with active owner-provider inventory only ── */
@@ -249,10 +255,11 @@ export default function Services() {
 
   /* ── Approved owner providers (filtered by category) ── */
   const { data: providers = [], isLoading: providersLoading } = useQuery<ServiceProvider[]>({
-    queryKey: ["providers", activeCategory, cityFilter],
+    queryKey: ["providers", activeCategory, cityFilter, subcategory],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (activeCategory !== "all") params.set("category", activeCategory);
+      if (subcategory !== "all") params.set("subcategory", subcategory);
       if (cityFilter && cityFilter !== "all") params.set("city", cityFilter);
       const query = params.toString();
       const url = `${BASE}/api/providers${query ? `?${query}` : ""}`;
@@ -267,7 +274,7 @@ export default function Services() {
   /* ── Client-side service filters ── */
   const normalizedSearch = searchTerm.trim().toLowerCase();
   const filteredServices = useMemo(() => {
-    if (resultType === "providers") return [];
+    if (resultType === "providers" || subcategory !== "all") return [];
     return services.filter((service) => {
       const matchesCity = !cityFilter || cityFilter === "all" || service.city === cityFilter;
       const matchesText = !normalizedSearch ||
@@ -276,7 +283,7 @@ export default function Services() {
       const matchesPhotos = !photosOnly || service.photos.length > 0;
       return matchesCity && matchesText && matchesPhotos;
     });
-  }, [services, cityFilter, normalizedSearch, photosOnly, resultType]);
+  }, [services, cityFilter, normalizedSearch, photosOnly, resultType, subcategory]);
 
   const filteredProviders = useMemo(() => {
     if (resultType === "services") return [];
@@ -301,6 +308,7 @@ export default function Services() {
   const resetServiceFilters = () => {
     setActiveCategory("all");
     setCityFilter("all");
+    setSubChoice("all");
     setSearchTerm("");
     setResultType("all");
     setPhotosOnly(false);
@@ -474,6 +482,19 @@ export default function Services() {
             )}
           </div>
         </section>
+
+        {subcategories.length > 0 && (
+          <div className="container mx-auto px-4 pt-4" dir="rtl">
+            <label className="mb-1.5 block text-sm font-semibold text-foreground">التخصص / النوع الفرعي</label>
+            <Select dir="rtl" value={subcategory} onValueChange={setSubChoice}>
+              <SelectTrigger className="bg-card max-w-sm" data-testid="select-service-subcategory"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">الكل</SelectItem>
+                {subcategories.map((item) => <SelectItem key={item.id} value={String(item.id)}>{item.labelAr}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
 
         {/* ── Filters + results ─────────────────────────── */}
         <section className="container mx-auto px-4 py-8">
