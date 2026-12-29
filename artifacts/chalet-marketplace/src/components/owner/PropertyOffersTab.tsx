@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { DualCalendarPicker } from "@/components/ui/DualCalendarPicker";
 import { SectionGuideButton } from "./SectionGuideButton";
+import { ExpiredSeasons } from "./ExpiredSeasons";
 import { useToast } from "@/hooks/use-toast";
 import { formatDualDate } from "@/lib/hijri";
 import { cn } from "@/lib/utils";
@@ -71,9 +72,9 @@ const STATUS_META: Record<Status, { label: string; tone: string }> = {
   disabled: { label: "موقوف", tone: "border-amber-300 bg-amber-50 text-amber-900" },
 };
 function offerStatus(o: PropertyOffer, today: string): Status {
-  if (!o.enabled) return "disabled";
   const s = o.startDate.slice(0, 10), e = o.endDate.slice(0, 10);
   if (e < today) return "expired";
+  if (!o.enabled) return "disabled";
   if (s > today) return "upcoming";
   return "active";
 }
@@ -150,13 +151,16 @@ export function PropertyOffersTab({ ownerChalets, apiFetch }: PropertyOffersTabP
   // ---- dialog form ----
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<PropertyOffer | null>(null);
+  const [reusing, setReusing] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
-  const openCreate = () => { setEditing(null); setForm(emptyForm()); setErrors({}); setServerError(null); setOpen(true); };
-  const openEdit = (o: PropertyOffer) => { setEditing(o); setForm(fromOffer(o)); setErrors({}); setServerError(null); setOpen(true); };
+  const openCreate = () => { setReusing(false); setEditing(null); setForm(emptyForm()); setErrors({}); setServerError(null); setOpen(true); };
+  // A new offer with the archived terms; the ended one stays as it was.
+  const openReuse = (o: PropertyOffer) => { setReusing(true); setEditing(null); setForm({ ...fromOffer(o), startDate: "", endDate: "", enabled: true }); setErrors({}); setServerError(null); setOpen(true); };
+  const openEdit = (o: PropertyOffer) => { setReusing(false); setEditing(o); setForm(fromOffer(o)); setErrors({}); setServerError(null); setOpen(true); };
 
   const save = useMutation({
     mutationFn: async (payload: { id: number | null; body: Record<string, unknown> }) => {
@@ -198,6 +202,7 @@ export function PropertyOffersTab({ ownerChalets, apiFetch }: PropertyOffersTabP
     if (!DATE_RE.test(form.startDate)) errs.startDate = "اختر تاريخ البداية";
     if (!DATE_RE.test(form.endDate)) errs.endDate = "اختر تاريخ النهاية";
     else if (form.startDate && form.endDate < form.startDate) errs.endDate = "تاريخ النهاية يجب ألا يسبق البداية";
+    else if (reusing && form.endDate < today) errs.endDate = "اختر تاريخ نهاية لم يمضِ";
     if (!form.weekdays.length) errs.weekdays = "اختر يومًا واحدًا على الأقل";
     const raw = form.value.trim();
     const n = Number(raw);
@@ -223,8 +228,59 @@ export function PropertyOffersTab({ ownerChalets, apiFetch }: PropertyOffersTabP
     return [...(list.data ?? [])].sort((a, b) => order[offerStatus(a, today)] - order[offerStatus(b, today)] || a.startDate.localeCompare(b.startDate) || a.id - b.id);
   }, [list.data, today]);
 
+  const currentOffers = sorted.filter((o) => offerStatus(o, today) !== "expired");
+  const expiredOffers = sorted.filter((o) => offerStatus(o, today) === "expired").reverse();
+
   const selectedName = ownerChalets.find((c) => c.id === selectedId)?.nameAr ?? "";
   const pending = save.isPending;
+
+  const renderOffer = (o: PropertyOffer) => {
+    const st = offerStatus(o, today);
+    const meta = STATUS_META[st];
+    const toggling = toggle.isPending && toggle.variables?.id === o.id;
+    return (
+      <li key={o.id} className={cn("rounded-xl border bg-card p-4 shadow-sm", (st === "expired" || st === "disabled") && "bg-muted/40")} data-testid={`card-offer-${o.id}`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="break-words text-base font-bold" data-testid={`text-offer-name-${o.id}`}>{o.nameAr}</h3>
+              <span className={cn("rounded-full border px-2.5 py-0.5 text-xs font-bold", meta.tone)} data-testid={`status-offer-${o.id}`}>{meta.label}</span>
+            </div>
+            <p className="mt-1 text-lg font-extrabold text-primary" data-testid={`text-offer-discount-${o.id}`}><DiscountLabel o={o} /></p>
+          </div>
+          {st !== "expired" && <div className="flex items-center gap-2">
+            <Switch
+              id={`offer-enabled-${o.id}`}
+              checked={toggling ? !!toggle.variables?.enabled : o.enabled}
+              disabled={toggling}
+              onCheckedChange={(v) => toggle.mutate({ id: o.id, enabled: v })}
+              aria-label={`تفعيل العرض ${o.nameAr}`}
+              data-testid={`switch-offer-enabled-${o.id}`}
+            />
+            <Label htmlFor={`offer-enabled-${o.id}`} className="text-sm font-semibold">{o.enabled ? "مفعّل" : "موقوف"}</Label>
+          </div>}
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+          <div className="flex items-start gap-2">
+            <CalendarRange className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid={`text-offer-dates-${o.id}`}>
+              <span className="text-slate-700">من</span><DualDate d={o.startDate} />
+              <span className="text-slate-700">إلى</span><DualDate d={o.endDate} />
+            </div>
+          </div>
+          <p className="font-medium text-slate-800" data-testid={`text-offer-weekdays-${o.id}`}><span className="text-slate-600">الأيام: </span>{weekdaysLabel(o.weekdays)}</p>
+        </div>
+        <div className="mt-3 flex flex-wrap justify-end gap-2 border-t pt-3">
+          {st === "expired"
+            ? <Button size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal" onClick={() => openReuse(o)} data-testid={`button-reuse-offer-${o.id}`}><RefreshCw className="ml-1 h-4 w-4" /> إعادة التفعيل / استخدام كعرض جديد</Button>
+            : <>
+                  <Button size="sm" variant="outline" onClick={() => openEdit(o)} data-testid={`button-edit-offer-${o.id}`}><Pencil className="ml-1 h-4 w-4" /> تعديل</Button>
+                  <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleting(o)} data-testid={`button-delete-offer-${o.id}`}><Trash2 className="ml-1 h-4 w-4" /> حذف</Button>
+            </>}
+        </div>
+      </li>
+    );
+  };
 
   return (
     <section dir="rtl" className="min-w-0 space-y-5 text-right" data-testid="tab-property-offers">
@@ -283,59 +339,26 @@ export function PropertyOffersTab({ ownerChalets, apiFetch }: PropertyOffersTabP
               <p className="mt-1 text-sm text-slate-700">{(list.error as Error).message}</p>
               <Button size="sm" variant="outline" className="mt-3" onClick={() => list.refetch()} data-testid="button-retry-offers">إعادة المحاولة</Button>
             </div>
-          ) : sorted.length === 0 ? (
+          ) : (
+            <>
+            {sorted.length === 0 ? (
             <div className="rounded-xl border border-dashed p-8 text-center" data-testid="status-offers-empty">
               <BadgePercent className="mx-auto h-9 w-9 text-primary" />
               <p className="mt-3 font-bold">لا توجد عروض لـ {selectedName}</p>
               <p className="mt-1 text-sm text-slate-700">أنشئ عرضًا لأيام منتصف الأسبوع أو لفترة هادئة لجذب حجوزات أكثر.</p>
               <Button className="mt-4" onClick={openCreate} data-testid="button-create-offer-empty"><Plus className="ml-1 h-4 w-4" /> إنشاء عرض جديد</Button>
             </div>
-          ) : (
+          ) : currentOffers.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">لا توجد عروض نشطة أو قادمة</p>
+            ) : (
             <ul className="space-y-3" data-testid="list-offers">
-              {sorted.map((o) => {
-                const st = offerStatus(o, today);
-                const meta = STATUS_META[st];
-                const toggling = toggle.isPending && toggle.variables?.id === o.id;
-                return (
-                  <li key={o.id} className={cn("rounded-xl border bg-card p-4 shadow-sm", (st === "expired" || st === "disabled") && "bg-muted/40")} data-testid={`card-offer-${o.id}`}>
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="break-words text-base font-bold" data-testid={`text-offer-name-${o.id}`}>{o.nameAr}</h3>
-                          <span className={cn("rounded-full border px-2.5 py-0.5 text-xs font-bold", meta.tone)} data-testid={`status-offer-${o.id}`}>{meta.label}</span>
-                        </div>
-                        <p className="mt-1 text-lg font-extrabold text-primary" data-testid={`text-offer-discount-${o.id}`}><DiscountLabel o={o} /></p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Switch
-                          id={`offer-enabled-${o.id}`}
-                          checked={toggling ? !!toggle.variables?.enabled : o.enabled}
-                          disabled={toggling}
-                          onCheckedChange={(v) => toggle.mutate({ id: o.id, enabled: v })}
-                          aria-label={`تفعيل العرض ${o.nameAr}`}
-                          data-testid={`switch-offer-enabled-${o.id}`}
-                        />
-                        <Label htmlFor={`offer-enabled-${o.id}`} className="text-sm font-semibold">{o.enabled ? "مفعّل" : "موقوف"}</Label>
-                      </div>
-                    </div>
-                    <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-                      <div className="flex items-start gap-2">
-                        <CalendarRange className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid={`text-offer-dates-${o.id}`}>
-                          <span className="text-slate-700">من</span><DualDate d={o.startDate} />
-                          <span className="text-slate-700">إلى</span><DualDate d={o.endDate} />
-                        </div>
-                      </div>
-                      <p className="font-medium text-slate-800" data-testid={`text-offer-weekdays-${o.id}`}><span className="text-slate-600">الأيام: </span>{weekdaysLabel(o.weekdays)}</p>
-                    </div>
-                    <div className="mt-3 flex flex-wrap justify-end gap-2 border-t pt-3">
-                      <Button size="sm" variant="outline" onClick={() => openEdit(o)} data-testid={`button-edit-offer-${o.id}`}><Pencil className="ml-1 h-4 w-4" /> تعديل</Button>
-                      <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleting(o)} data-testid={`button-delete-offer-${o.id}`}><Trash2 className="ml-1 h-4 w-4" /> حذف</Button>
-                    </div>
-                  </li>
-                );
-              })}
+              {currentOffers.map(renderOffer)}
             </ul>
+            )}
+            <ExpiredSeasons count={expiredOffers.length} title="العروض المنتهية" emptyText="لا توجد عروض منتهية حالياً" testId="expired-offers">
+              <ul className="space-y-3">{expiredOffers.map(renderOffer)}</ul>
+            </ExpiredSeasons>
+            </>
           )}
         </>
       )}
@@ -343,7 +366,7 @@ export function PropertyOffersTab({ ownerChalets, apiFetch }: PropertyOffersTabP
       <Dialog open={open} onOpenChange={(v) => { if (!pending) setOpen(v); }}>
         <DialogContent dir="rtl" className="max-h-[92dvh] overflow-y-auto text-right sm:max-w-lg">
           <DialogHeader className="text-right sm:text-right">
-            <DialogTitle>{editing ? "تعديل العرض" : "إنشاء عرض جديد"}</DialogTitle>
+            <DialogTitle>{editing ? "تعديل العرض" : reusing ? "استخدام كعرض جديد" : "إنشاء عرض جديد"}</DialogTitle>
             <DialogDescription className="text-slate-700">{selectedName ? `العقار: ${selectedName}` : "حدد تفاصيل الخصم والفترة والأيام."}</DialogDescription>
           </DialogHeader>
           <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }} data-testid="form-offer">
@@ -356,14 +379,14 @@ export function PropertyOffersTab({ ownerChalets, apiFetch }: PropertyOffersTabP
               <div>
                 <div className="mb-1.5 text-sm font-bold">تاريخ البداية</div>
                 <div data-testid="input-offer-start">
-                  <DualCalendarPicker value={form.startDate} onChange={(v) => set("startDate", v)} placeholder="تاريخ البداية" className="min-h-11 w-full" />
+                  <DualCalendarPicker value={form.startDate} onChange={(v) => set("startDate", v)} minDate={reusing ? today : undefined} placeholder="تاريخ البداية" className="min-h-11 w-full" />
                 </div>
                 {errors.startDate && <p className="mt-1 text-sm font-semibold text-destructive">{errors.startDate}</p>}
               </div>
               <div>
                 <div className="mb-1.5 text-sm font-bold">تاريخ النهاية</div>
                 <div data-testid="input-offer-end">
-                  <DualCalendarPicker value={form.endDate} onChange={(v) => set("endDate", v)} minDate={form.startDate || undefined} initialDate={form.startDate || undefined} placeholder="تاريخ النهاية" className="min-h-11 w-full" />
+                  <DualCalendarPicker value={form.endDate} onChange={(v) => set("endDate", v)} minDate={form.startDate || (reusing ? today : undefined)} initialDate={form.startDate || undefined} placeholder="تاريخ النهاية" className="min-h-11 w-full" />
                 </div>
                 {errors.endDate && <p className="mt-1 text-sm font-semibold text-destructive">{errors.endDate}</p>}
               </div>

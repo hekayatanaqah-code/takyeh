@@ -25,6 +25,8 @@ import { DualCalendarPicker } from "@/components/ui/DualCalendarPicker";
 import { RiyalIcon } from "@/components/icons/RiyalIcon";
 import { useToast } from "@/hooks/use-toast";
 import { cn, toAr, fromAr } from "@/lib/utils";
+import { ExpiredSeasons } from "./ExpiredSeasons";
+import { seasonToday } from "@/lib/season-selection";
 import { CatalogMediaEditor, CatalogItemDetailsDialog, ItemThumb, readMedia, type CatalogMedia } from "./CatalogItemMedia";
 
 type PanelProps = { providerId: number; readOnly?: boolean };
@@ -369,7 +371,6 @@ export function ServiceCatalogPanel({ providerId, readOnly = false }: PanelProps
 /* ── Offers ────────────────────────────────────────────────── */
 
 type OfferForm = { name: string; itemId: string; discountType: "percentage" | "fixed"; value: string; startDate: string; endDate: string; isActive: boolean };
-const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = (s: string) => ISO.test(s) && !Number.isNaN(new Date(`${s}T00:00:00`).getTime());
 
@@ -394,8 +395,8 @@ function validateOffer(f: OfferForm): { errors: Partial<Record<keyof OfferForm, 
 }
 
 function offerStatus(o: ProviderOffer, today: string) {
-  if (!o.isActive) return { label: "موقوف", cls: "chip" };
   if (o.endDate.slice(0, 10) < today) return { label: "منتهٍ", cls: "chip" };
+  if (!o.isActive) return { label: "موقوف", cls: "chip" };
   if (o.startDate.slice(0, 10) > today) return { label: "مجدول", cls: "chip" };
   return { label: "ساري الآن", cls: "chip-primary" };
 }
@@ -423,22 +424,33 @@ export function ServiceOffersPanel({ providerId, readOnly = false }: PanelProps)
   const [form, setForm] = useState<OfferForm>({ name: "", itemId: "all", discountType: "percentage", value: "", startDate: "", endDate: "", isActive: true });
   const [errors, setErrors] = useState<Partial<Record<keyof OfferForm, string>>>({});
   const [toDelete, setToDelete] = useState<ProviderOffer | null>(null);
+  const [reusing, setReusing] = useState(false);
   const [togglingId, setTogglingId] = useState<number | null>(null);
 
-  const today = todayStr();
+  const today = seasonToday();
   const offers = offersQ.data ?? [];
+  const isExpired = (o: ProviderOffer) => o.endDate.slice(0, 10) < today;
+  const currentOffers = offers.filter(o => !isExpired(o));
+  const expiredOffers = offers.filter(isExpired).sort((a, b) => b.endDate.localeCompare(a.endDate));
   const itemsById = useMemo(() => new Map((itemsQ.data ?? []).map(i => [i.id, i])), [itemsQ.data]);
   const fail = (e: unknown) => toast({ title: "لم يتم الحفظ", description: errText(e), variant: "destructive" });
 
   const openNew = () => {
     if (readOnly) return;
-    setEditId(null);
+    setReusing(false); setEditId(null);
     setForm({ name: "", itemId: "all", discountType: "percentage", value: "", startDate: today, endDate: today, isActive: true });
+    setErrors({}); setOpen(true);
+  };
+  // A new offer with the archived terms; the ended one stays as it was.
+  const openReuse = (o: ProviderOffer) => {
+    if (readOnly) return;
+    setReusing(true); setEditId(null);
+    setForm({ name: o.name, itemId: o.itemId == null ? "all" : String(o.itemId), discountType: o.discountType, value: toAr(o.value), startDate: "", endDate: "", isActive: true });
     setErrors({}); setOpen(true);
   };
   const openEdit = (o: ProviderOffer) => {
     if (readOnly) return;
-    setEditId(o.id);
+    setReusing(false); setEditId(o.id);
     setForm({ name: o.name, itemId: o.itemId == null ? "all" : String(o.itemId), discountType: o.discountType, value: toAr(o.value), startDate: o.startDate.slice(0, 10), endDate: o.endDate.slice(0, 10), isActive: o.isActive });
     setErrors({}); setOpen(true);
   };
@@ -448,6 +460,7 @@ export function ServiceOffersPanel({ providerId, readOnly = false }: PanelProps)
     const { errors: errs, input } = validateOffer(form);
     setErrors(errs);
     if (!input) return;
+    if (reusing && input.endDate < today) { setErrors({ endDate: "اختر تاريخ نهاية لم يمضِ" }); return; }
     const done = { onSuccess: () => { invalidate(); setOpen(false); toast({ title: editId ? "تم تحديث العرض" : "تم إنشاء العرض" }); }, onError: fail };
     if (editId) update.mutate({ providerId, offerId: editId, data: input }, done);
     else create.mutate({ providerId, data: input }, done);
@@ -474,6 +487,44 @@ export function ServiceOffersPanel({ providerId, readOnly = false }: PanelProps)
   const set = <K extends keyof OfferForm>(k: K, v: OfferForm[K]) => setForm(f => ({ ...f, [k]: v }));
   const formItemMissing = form.itemId !== "all" && !itemsById.has(Number(form.itemId));
 
+  const renderOffer = (o: ProviderOffer) => {
+    const st = offerStatus(o, today);
+    const target = o.itemId == null ? "كل عناصر القائمة" : itemsById.get(o.itemId)?.name ?? "عنصر محذوف";
+    return (
+      <li key={o.id} data-testid={`card-offer-${o.id}`}
+        className={cn("rounded-xl border border-border p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3", st.label !== "ساري الآن" && "bg-muted/30")}>
+        <div className="w-16 h-16 shrink-0 rounded-xl bg-primary text-primary-foreground hidden sm:flex flex-col items-center justify-center">
+          {o.discountType === "percentage"
+            ? <span className="text-lg font-extrabold">{toAr(o.value)}٪</span>
+            : <Price value={o.value} className="text-sm font-extrabold" />}
+          <span className="text-[10px] opacity-80">خصم</span>
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold">{o.name}</span>
+            <span className={st.cls} data-testid={`status-offer-${o.id}`}>{st.label}</span>
+            <span className="sm:hidden chip">
+              {o.discountType === "percentage" ? `${toAr(o.value)}٪` : <Price value={o.value} />}
+            </span>
+          </div>
+          <div className="text-xs text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-1">
+            <span className="inline-flex items-center gap-1"><Tag className="w-3 h-3" />{target}</span>
+            <span className="inline-flex items-center gap-1"><CalendarRange className="w-3 h-3" />{fmtDate(o.startDate)} — {fmtDate(o.endDate)}</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-1 justify-end">
+          {isExpired(o)
+            ? !readOnly && <Button size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal" onClick={() => openReuse(o)} data-testid={`button-reuse-offer-${o.id}`}><RefreshCw className="w-4 h-4 ml-1" />إعادة التفعيل / استخدام كعرض جديد</Button>
+            : <>
+              <Switch checked={o.isActive} disabled={readOnly || togglingId === o.id} onCheckedChange={v => toggle(o, v)} aria-label="تفعيل العرض" data-testid={`switch-offer-active-${o.id}`} />
+              <Button size="icon" variant="ghost" disabled={readOnly} onClick={() => openEdit(o)} aria-label="تعديل" data-testid={`button-edit-offer-${o.id}`}><Pencil className="w-4 h-4" /></Button>
+              <Button size="icon" variant="ghost" disabled={readOnly} onClick={() => setToDelete(o)} aria-label="حذف" className="text-destructive" data-testid={`button-delete-offer-${o.id}`}><Trash2 className="w-4 h-4" /></Button>
+            </>}
+        </div>
+      </li>
+    );
+  };
+
   return (
     <PanelShell
       testId="panel-service-offers"
@@ -488,52 +539,27 @@ export function ServiceOffersPanel({ providerId, readOnly = false }: PanelProps)
         <p>يُطبَّق أفضل خصم واحد ساري في تاريخ اليوم على العناصر المفعّلة في قائمتك فقط، ويظهر في صفحتك العامة. لا يشمل التأمين، ولا يغيّر الحجوزات السابقة أو اليدوية.</p>
       </div>
       {offersQ.isLoading ? <ListSkeleton /> : offersQ.isError ? <ErrorBox error={offersQ.error} onRetry={() => offersQ.refetch()} retrying={offersQ.isFetching} /> :
-        offers.length === 0 ? (
+        <div className="space-y-3">
+        {offers.length === 0 ? (
           <EmptyBox icon={<Tag className="w-6 h-6" />} title="لا توجد عروض"
             text="أنشئ خصمًا بنسبة أو مبلغ ثابت لفترة محددة، على عنصر واحد أو على القائمة كاملة."
             action={!readOnly && <Button size="sm" variant="outline" onClick={openNew} data-testid="button-add-first-offer"><Plus className="w-4 h-4 ml-1" />أنشئ أول عرض</Button>} />
+        ) : currentOffers.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">لا توجد عروض نشطة أو قادمة</p>
         ) : (
           <ul className="space-y-2.5">
-            {offers.map(o => {
-              const st = offerStatus(o, today);
-              const target = o.itemId == null ? "كل عناصر القائمة" : itemsById.get(o.itemId)?.name ?? "عنصر محذوف";
-              return (
-                <li key={o.id} data-testid={`card-offer-${o.id}`}
-                  className={cn("rounded-xl border border-border p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3", st.label !== "ساري الآن" && "bg-muted/30")}>
-                  <div className="w-16 h-16 shrink-0 rounded-xl bg-primary text-primary-foreground hidden sm:flex flex-col items-center justify-center">
-                    {o.discountType === "percentage"
-                      ? <span className="text-lg font-extrabold">{toAr(o.value)}٪</span>
-                      : <Price value={o.value} className="text-sm font-extrabold" />}
-                    <span className="text-[10px] opacity-80">خصم</span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold">{o.name}</span>
-                      <span className={st.cls} data-testid={`status-offer-${o.id}`}>{st.label}</span>
-                      <span className="sm:hidden chip">
-                        {o.discountType === "percentage" ? `${toAr(o.value)}٪` : <Price value={o.value} />}
-                      </span>
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                      <span className="inline-flex items-center gap-1"><Tag className="w-3 h-3" />{target}</span>
-                      <span className="inline-flex items-center gap-1"><CalendarRange className="w-3 h-3" />{fmtDate(o.startDate)} — {fmtDate(o.endDate)}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 justify-end">
-                    <Switch checked={o.isActive} disabled={readOnly || togglingId === o.id} onCheckedChange={v => toggle(o, v)} aria-label="تفعيل العرض" data-testid={`switch-offer-active-${o.id}`} />
-                    <Button size="icon" variant="ghost" disabled={readOnly} onClick={() => openEdit(o)} aria-label="تعديل" data-testid={`button-edit-offer-${o.id}`}><Pencil className="w-4 h-4" /></Button>
-                    <Button size="icon" variant="ghost" disabled={readOnly} onClick={() => setToDelete(o)} aria-label="حذف" className="text-destructive" data-testid={`button-delete-offer-${o.id}`}><Trash2 className="w-4 h-4" /></Button>
-                  </div>
-                </li>
-              );
-            })}
+            {currentOffers.map(renderOffer)}
           </ul>
         )}
+        <ExpiredSeasons count={expiredOffers.length} title="العروض المنتهية" emptyText="لا توجد عروض منتهية حالياً" testId="expired-offers">
+          <ul className="space-y-2.5">{expiredOffers.map(renderOffer)}</ul>
+        </ExpiredSeasons>
+        </div>}
 
       <Dialog open={open} onOpenChange={o => { if (!saving) setOpen(o); }}>
         <DialogContent dir="rtl" className="max-w-lg max-h-[90dvh] overflow-y-auto">
           <DialogHeader className="text-right">
-            <DialogTitle>{editId ? "تعديل عرض" : "عرض جديد"}</DialogTitle>
+            <DialogTitle>{editId ? "تعديل عرض" : reusing ? "استخدام كعرض جديد" : "عرض جديد"}</DialogTitle>
             <DialogDescription>حدد الخصم وفترته والعنصر المشمول.</DialogDescription>
           </DialogHeader>
           <form className="space-y-4" onSubmit={e => { e.preventDefault(); submit(); }}>
@@ -576,12 +602,12 @@ export function ServiceOffersPanel({ providerId, readOnly = false }: PanelProps)
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label>من</Label>
-                <DualCalendarPicker value={form.startDate} onChange={v => set("startDate", v.slice(0, 10))} placeholder="تاريخ البداية" />
+                <DualCalendarPicker value={form.startDate} onChange={v => set("startDate", v.slice(0, 10))} minDate={reusing ? today : undefined} placeholder="تاريخ البداية" />
                 <FieldErr msg={errors.startDate} />
               </div>
               <div>
                 <Label>إلى</Label>
-                <DualCalendarPicker value={form.endDate} onChange={v => set("endDate", v.slice(0, 10))} minDate={form.startDate || undefined} placeholder="تاريخ النهاية" />
+                <DualCalendarPicker value={form.endDate} onChange={v => set("endDate", v.slice(0, 10))} minDate={form.startDate || (reusing ? today : undefined)} placeholder="تاريخ النهاية" />
                 <FieldErr msg={errors.endDate} />
               </div>
             </div>
