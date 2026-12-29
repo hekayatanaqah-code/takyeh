@@ -2491,6 +2491,51 @@ router.patch("/service-submissions/:id/status", requireChaletApprovalsAdmin, asy
   return res.json({ ok: true });
 });
 
+/* A free-text category typed by an owner: make it official, or file the service under an approved one. */
+router.post("/service-submissions/:id/category", requireChaletApprovalsAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  const body = z.discriminatedUnion("action", [
+    z.object({ action: z.literal("adopt") }),
+    z.object({ action: z.literal("link"), categoryKey: z.string().min(1) }),
+  ]).safeParse(req.body);
+  if (!Number.isSafeInteger(id) || id <= 0 || !body.success) return res.status(400).json({ error: "بيانات غير صحيحة" });
+  if (body.data.action === "adopt" && !req.isSuperAdmin && !staffHasPermission(req.adminStaff?.permissions, "serviceCatalog")) {
+    return res.status(403).json({ error: "اعتماد فئة رسمية يتطلب صلاحية إدارة فئات الخدمات" });
+  }
+
+  const result = await db.transaction(async (tx) => {
+    const [submission] = await tx.select({ category: serviceProviderSubmissionsTable.category })
+      .from(serviceProviderSubmissionsTable).where(eq(serviceProviderSubmissionsTable.id, id)).for("update").limit(1);
+    if (!submission) return { status: 404, error: "الطلب غير موجود" };
+    const typed = submission.category;
+    const categories = await tx.select().from(serviceCategoriesTable);
+    if (categories.some(category => category.key === typed)) return { status: 409, error: "فئة هذه الخدمة معتمدة بالفعل، حدّث الصفحة" };
+
+    if (body.data.action === "link") {
+      const { categoryKey } = body.data;
+      const target = categories.find(category => category.key === categoryKey && category.isActive);
+      if (!target) return { status: 400, error: "اختر فئة معتمدة ومفعّلة" };
+      await tx.update(serviceProviderSubmissionsTable).set({ category: target.key }).where(eq(serviceProviderSubmissionsTable.id, id));
+      await tx.update(serviceProvidersTable).set({ category: target.key }).where(eq(serviceProvidersTable.submissionId, id));
+      return { status: 200, categoryKey: target.key };
+    }
+
+    const name = serviceCategoryCreationSchema.safeParse({ labelAr: typed, sortOrder: Math.max(0, ...categories.map(c => c.sortOrder)) + 1 });
+    if (!name.success) return { status: 400, error: "اسم الفئة يجب أن يكون بالعربية لاعتماده" };
+    const existing = categories.find(category => category.labelAr.trim() === name.data.labelAr);
+    const categoryKey = existing?.key ?? name.data.key;
+    if (!existing) await insertRecords(tx, serviceCategoriesTable, name.data);
+    else if (!existing.isActive) await tx.update(serviceCategoriesTable).set({ isActive: true }).where(eq(serviceCategoriesTable.id, existing.id));
+    // Every service that typed the same name belongs to the newly approved category.
+    await tx.update(serviceProviderSubmissionsTable).set({ category: categoryKey }).where(eq(serviceProviderSubmissionsTable.category, typed));
+    await tx.update(serviceProvidersTable).set({ category: categoryKey }).where(eq(serviceProvidersTable.category, typed));
+    return { status: 200, categoryKey };
+  });
+
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  return res.json({ ok: true, categoryKey: result.categoryKey });
+});
+
 router.delete("/service-submissions/:id", requireChaletApprovalsAdmin, async (req, res) => {
   const id = Number(req.params.id);
   await db.delete(serviceProviderSubmissionsTable).where(eq(serviceProviderSubmissionsTable.id, id));

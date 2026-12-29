@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { ServiceCityRequestsTab } from "@/pages/admin/ServiceCityRequestsTab";
 import { AdminProfile } from "@/components/admin/AdminProfile";
 import { arabicServiceCategoryLabel } from "@/lib/serviceCategoryLabel";
+import { NewServiceCategoryActions } from "@/components/admin-new-category";
 import { resolveOwnerPreviewLink } from "@/lib/ownerPreviewLink";
 import { AdminVideoPreview } from "@/components/admin/AdminVideoPreview";
 import { resolveAdminMediaUrl, resolveInstagramUrl } from "@/lib/adminMediaUtils";
@@ -3400,7 +3401,10 @@ function ServicesTab() {
                   )}
                   <div className="text-xs text-slate-300 mt-1">مقدم الخدمة: {service.ownerName || "الاسم غير مسجل"}</div>
                 </TableCell>
-                <TableCell className="text-slate-300">{arabicServiceCategoryLabel(service.categoryLabel ?? PROVIDER_CATEGORY_LABELS[service.category] ?? service.category)}</TableCell>
+                <TableCell className="text-slate-300">
+                  {arabicServiceCategoryLabel(service.categoryLabel ?? PROVIDER_CATEGORY_LABELS[service.category] ?? service.category)}
+                  <NewServiceCategoryActions submissionId={service.id} category={service.category} categoryLabel={service.categoryLabel} />
+                </TableCell>
                 <TableCell className="text-slate-300">
                   {service.city}
                   <div className="text-xs text-slate-500">{describeService(service).region}</div>
@@ -4486,6 +4490,7 @@ function ProviderReviewModal({
             <div className="bg-muted/50 rounded-xl p-3">
               <p className="text-muted-foreground text-xs mb-1">الفئة</p>
               <p className="font-semibold text-foreground">{arabicServiceCategoryLabel(sub.categoryLabel ?? PROVIDER_CATEGORY_LABELS[sub.category] ?? sub.category)}</p>
+              <NewServiceCategoryActions submissionId={sub.id} category={sub.category} categoryLabel={sub.categoryLabel} onDone={onClose} />
             </div>
             <div className="bg-muted/50 rounded-xl p-3">
               <p className="text-muted-foreground text-xs mb-1">المنطقة والمدينة</p>
@@ -4805,6 +4810,7 @@ function ProviderSubmissionsTab() {
                         {arabicServiceCategoryLabel(sub.categoryLabel ?? PROVIDER_CATEGORY_LABELS[sub.category] ?? sub.category)}
                         {sub.city ? ` — ${sub.city}` : ""}
                       </p>
+                      <NewServiceCategoryActions submissionId={sub.id} category={sub.category} categoryLabel={sub.categoryLabel} />
                     </div>
                     <span className={`text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 ${STATUS_COLORS[sub.status] ?? ""}`}>
                       {STATUS_LABELS[sub.status] ?? sub.status}
